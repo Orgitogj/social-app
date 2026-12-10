@@ -1,7 +1,8 @@
-import { ScrollView, StyleSheet, View, Text, TouchableOpacity, Alert, TextInput, KeyboardAvoidingView, Platform } from 'react-native'
-import React, { useEffect, useRef, useState } from 'react'
-import { useLocalSearchParams, useRouter } from 'expo-router'
-import { createComment, fetchPostDetails, removeComment, removePost } from '@/services/postService';
+import { ScrollView, StyleSheet, View, Text, TouchableOpacity, Alert, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { createComment, removeComment, removePost } from '@/services/postService';
 import { hp, wp } from '@/helpers/common';
 import { theme } from '@/constants/theme';
 import PostCard from '@/components/PostCard';
@@ -11,161 +12,58 @@ import Input from '@/components/Input';
 import Icon from '@/assets/icons';
 import CommentItem from '@/components/CommentItem';
 import BackButton from '@/components/BackButton';
-import { supabase } from '@/lib/supabase';
-import { getUserData } from '@/services/userService';
-import type { Comment, Like, Post } from '@/types/domain';
-
-type PostType = Post & { postLikes?: Like[]; comments: Comment[] };
+import { postKeys, usePostDetails } from '@/hooks/usePosts';
+import type { Comment, Post } from '@/types/domain';
 
 const PostDetails = () => {
-
-  const { postId, commentId } = useLocalSearchParams();
+  const { postId, commentId } = useLocalSearchParams<{ postId?: string; commentId?: string }>();
   const { user } = useAuth();
   const router = useRouter();
-  const [post, setPost] = useState<PostType | null>(null);
-  const [startLoading, setStartLoading] = useState(true);
+  const client = useQueryClient();
+  const detail = usePostDetails(user?.id, postId);
+  const post = detail.data;
   const inputRef = useRef<TextInput>(null);
-  const commentRef = useRef<string>('');
+  const commentRef = useRef('');
   const [loading, setLoading] = useState(false);
 
-  const handleNewComment = async (payload: any) => {
-    if (payload.new) {
-      let newComment = { ...payload.new };
-      let res = await getUserData(newComment.userId);
-      newComment.user = res.success ? res.data : {};
-      setPost(prevPost => {
-        if (!prevPost) return prevPost;
-        if ((prevPost.comments || []).some(c => c.id === newComment.id)) return prevPost;
-        return {
-          ...prevPost,
-          comments: [newComment, ...(prevPost.comments || [])]
-        };
-      });
-    }
-  }
-
-  const onDeleteComment = async (comment: { id: string; userId?: string }) => {
-    let res = await removeComment(comment?.id);
-    if (!res.error) {
-      setPost(prevPost => {
-        if (!prevPost) return prevPost;
-        return {
-          ...prevPost,
-          comments: prevPost.comments.filter(c => c.id !== comment.id)
-        };
-      });
-    } else {
-      Alert.alert('Comment', 'Could not delete comment.')
-    }
-  }
-
-
-  useEffect(() => {
-  const getPostDetails = async () => {
-    let res = await fetchPostDetails(postId as string);
-    if (res.success) setPost(res.data);
-    setStartLoading(false);
-  }
-
-  const handleLikeEvent = (payload: any) => {
-    if (payload.eventType === 'INSERT' && payload?.new?.postId) {
-      setPost(prevPost => {
-        if (!prevPost || prevPost.id !== payload.new.postId) return prevPost;
-        const currentLikes = prevPost.postLikes || [];
-        if (currentLikes.some((l: any) => l.id === payload.new.id)) return prevPost;
-        return { ...prevPost, postLikes: [...currentLikes, payload.new] };
-      });
-    }
-
-    if (payload.eventType === 'DELETE' && payload?.old?.id) {
-      setPost(prevPost => {
-        if (!prevPost) return prevPost;
-        const currentLikes = prevPost.postLikes || [];
-        if (!currentLikes.some((l: any) => l.id === payload.old.id)) return prevPost;
-        return { ...prevPost, postLikes: currentLikes.filter((l: any) => l.id !== payload.old.id) };
-      });
-    }
-  }
-
-  let commentChannel = supabase
-    .channel(`comments-postdetails-${postId}-${Date.now()}`)
-    .on('postgres_changes', {
-      event: 'INSERT',
-      schema: 'public',
-      table: 'comments',
-      filter: `postId=eq.${postId}`
-    }, handleNewComment)
-    .subscribe();
-
-  let likeChannel = supabase
-    .channel(`postlikes-postdetails-${postId}-${Date.now()}`)
-    .on('postgres_changes', {
-      event: '*',
-      schema: 'public',
-      table: 'postLikes',
-      filter: `postId=eq.${postId}`
-    }, handleLikeEvent)
-    .subscribe();
-
-  getPostDetails();
-
-  return () => {
-    supabase.removeChannel(commentChannel);
-    supabase.removeChannel(likeChannel);
-  }
-}, [postId])
+  const refresh = () => client.invalidateQueries({ queryKey: postKeys.all });
+  const onDeleteComment = async (comment: { id: string }) => {
+    const result = await removeComment(comment.id);
+    if (result.error) return Alert.alert('Comment', 'Could not delete comment.');
+    if (postId && user?.id) client.setQueryData<Post & { comments: Comment[] }>(postKeys.detail(user.id, postId), previous => previous ? { ...previous, comments: previous.comments.filter(item => item.id !== comment.id) } : previous);
+    void refresh();
+  };
 
   const onNewComment = async () => {
-    if (!commentRef.current || !user || !post) return null;
-   let data = {
-      userId: user.id,
-      postId: post.id,
-      text: commentRef.current
-    }
+    if (!commentRef.current.trim() || !user || !post || loading) return;
     setLoading(true);
-    let res = await createComment(data);
-    setLoading(false);
-    if (!res.error) {
-      const created = res.data;
-      if (created) {
-        const profile = { id: user.id, name: user.name, image: user.image };
-        setPost(prev => prev ? { ...prev, comments: prev.comments.some(comment => comment.id === created.id) ? prev.comments : [{ ...created, user: profile }, ...prev.comments] } : prev);
-      }
-      inputRef?.current?.clear();
-      commentRef.current = "";
-    } else {
-      Alert.alert('Comment', 'Could not add comment.')
+    try {
+      const result = await createComment({ userId: user.id, postId: post.id, text: commentRef.current });
+      if (result.error) return Alert.alert('Comment', 'Could not add comment.');
+      const created = result.data;
+      if (created) client.setQueryData<Post & { comments: Comment[] }>(postKeys.detail(user.id, post.id), previous => previous ? { ...previous, comments: previous.comments.some(comment => comment.id === created.id) ? previous.comments : [{ ...created, user: { id: user.id, name: user.name, image: user.image } }, ...previous.comments] } : previous);
+      inputRef.current?.clear();
+      commentRef.current = '';
+      void refresh();
+    } catch {
+      Alert.alert('Comment', 'Could not add comment.');
+    } finally {
+      setLoading(false);
     }
-  }
+  };
 
-  const onDeletePost = async (item: any) => {
-    let res = await removePost(postId as string);
-    if (!res.error) {
-      router.back();
-    } else {
-      Alert.alert('Post', 'Could not delete post.')
-    }
-  }
+  const onDeletePost = async () => {
+    if (!postId) return;
+    const result = await removePost(postId);
+    if (result.error) return Alert.alert('Post', 'Could not delete post.');
+    void refresh();
+    router.back();
+  };
 
-  const onEditPost = async (item: any) => {
-    router.push({ pathname: '/main/newPost', params: { id: item.id } })
-  }
+  const onEditPost = (item: Post) => router.push({ pathname: '/main/newPost', params: { id: item.id } });
 
-  if (startLoading) {
-    return (
-      <View style={styles.center}>
-        <Loading />
-      </View>
-    )
-  }
-
-  if (!post) {
-    return (
-      <View style={[styles.center, { justifyContent: 'flex-start', marginTop: 100 }]}>
-        <Text style={styles.notFound}>Post not found</Text>
-      </View>
-    )
-  }
+  if (detail.isLoading) return <View style={styles.center}><Loading /></View>;
+  if (!post) return <View style={[styles.center, { justifyContent: 'flex-start', marginTop: 100 }]}><Text style={styles.notFound} onPress={() => { void detail.refetch(); }}>Post unavailable. Tap to retry.</Text></View>;
 
   return (
     <KeyboardAvoidingView
