@@ -1,213 +1,41 @@
-import { View, Text, StyleSheet, Pressable, FlatList } from 'react-native'
-import React, { useEffect, useRef, useState } from 'react'
-import ScreenWrapper from '../../components/screenWrapper'
-import { supabase } from '@/lib/supabase';
+import { View, Text, StyleSheet, Pressable, FlatList } from 'react-native';
+import React from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import ScreenWrapper from '../../components/screenWrapper';
 import { useAuth } from '@/contexts/AuthContexts';
 import { theme } from '@/constants/theme';
 import { hp, wp } from '@/helpers/common';
 import Icon from '@/assets/icons';
 import { useRouter } from 'expo-router';
 import Avatar from '@/components/Avatar';
-import { fetchPosts, fetchPostDetails } from '@/services/postService';
 import { markAllNotificationsRead, unreadNotificationCount } from '@/services/notificationsService';
-import PostCard from '../../components/PostCard'
+import PostCard from '../../components/PostCard';
 import Loading from '@/components/Loading';
-import { getUserData } from '@/services/userService';
 import { useUnreadMessageCount } from '@/hooks/useChat';
+import { usePostFeed } from '@/hooks/usePosts';
 import StoriesBar from '@/components/stories/StoriesBar';
 
 const Home = () => {
-  const { user, setAuth } = useAuth();
+  const { user } = useAuth();
   const router = useRouter();
-  const [posts, setPosts] = useState<any[]>([]);
-  const [hasMore, setHasMore] = useState(true);
-  const [loading, setLoading] = useState(false);
-  const [notificationCount, setNotificationCount] = useState(0);
+  const client = useQueryClient();
+  const feed = usePostFeed(user?.id);
+  const posts = feed.posts;
   const unreadMessages = useUnreadMessageCount(user?.id);
-
-  const limitRef = useRef(0);
-  const isFetchingRef = useRef(false);
-  const hasMoreRef = useRef(true);
-  const postsRef = useRef<any[]>([]);
-
-  const handlePostEvent = async (payload: any) => {
-    if (payload.eventType === 'INSERT' && payload?.new?.id) {
-      const res = await fetchPostDetails(payload.new.id);
-      if (!res.success) return;
-      const newPost = res.data;
-      setPosts(prevPosts => {
-        const updated = [newPost, ...prevPosts.filter(post => post.id !== newPost.id)];
-        postsRef.current = updated;
-        return updated;
-      });
-    }
-
-    if (payload.eventType === 'DELETE' && payload?.old?.id) {
-      const deletedId = payload.old.id;
-      setPosts(prevPosts => {
-        const updated = prevPosts.filter(post => post.id !== deletedId);
-        postsRef.current = updated;
-        return updated;
-      });
-    }
-
-    if (payload.eventType === 'UPDATE' && payload?.new?.id) {
-      const result = await fetchPostDetails(payload.new.id);
-      if (!result.success) return;
-      const updatedPost = result.data;
-      setPosts(prevPosts => {
-        const updated = prevPosts.map(post => {
-          if (post.id !== updatedPost.id) return post;
-          return { ...post, ...updatedPost };
-        });
-        postsRef.current = updated;
-        return updated;
-      });
-    }
-  }
-
-  const handleCommentEvent = (payload: any) => {
-    if (payload.eventType === 'INSERT' && payload?.new?.postId) {
-      const postId = payload.new.postId;
-      setPosts(prevPosts => {
-        const updated = prevPosts.map(post => {
-          if (post.id !== postId) return post;
-          const currentCount = post?.comments?.[0]?.count || 0;
-          return {
-            ...post,
-            comments: [{ count: currentCount + 1 }]
-          };
-        });
-        postsRef.current = updated;
-        return updated;
-      });
-    }
-
-    if (payload.eventType === 'DELETE' && payload?.old?.postId) {
-      const postId = payload.old.postId;
-      setPosts(prevPosts => {
-        const updated = prevPosts.map(post => {
-          if (post.id !== postId) return post;
-          const currentCount = post?.comments?.[0]?.count || 0;
-          return {
-            ...post,
-            comments: [{ count: Math.max(currentCount - 1, 0) }]
-          };
-        });
-        postsRef.current = updated;
-        return updated;
-      });
-    }
-  }
-
-  const handleLikeEvent = (payload: any) => {
-    if (payload.eventType === 'INSERT' && payload?.new?.postId) {
-      const postId = payload.new.postId;
-      setPosts(prevPosts => {
-        const updated = prevPosts.map(post => {
-          if (post.id !== postId) return post;
-          const currentLikes = post?.postLikes || [];
-          if (currentLikes.some((l: any) => l.id === payload.new.id)) return post;
-          return { ...post, postLikes: [...currentLikes, payload.new] };
-        });
-        postsRef.current = updated;
-        return updated;
-      });
-    }
-
-    if (payload.eventType === 'DELETE' && payload?.old?.id) {
-      setPosts(prevPosts => {
-        const updated = prevPosts.map(post => {
-          const currentLikes = post?.postLikes || [];
-          if (!currentLikes.some((l: any) => l.id === payload.old.id)) return post;
-          return { ...post, postLikes: currentLikes.filter((l: any) => l.id !== payload.old.id) };
-        });
-        postsRef.current = updated;
-        return updated;
-      });
-    }
-  }
-
-  const handleNewNotification = (payload: any) => {
-    if (payload.eventType === 'INSERT' && payload?.new?.id) {
-      setNotificationCount(prev => prev + 1);
-    }
-  }
-
-  const PAGE_SIZE = 4;
-
-const getPosts = async () => {
-  if (!hasMoreRef.current || isFetchingRef.current) return;
-
-  isFetchingRef.current = true;
-  setLoading(true);
-
-  const offset = postsRef.current.length;
-  let res = await fetchPosts(PAGE_SIZE, undefined, offset);
-  if (res.success && res.data) {
-      if (res.data.length < PAGE_SIZE) {
-        hasMoreRef.current = false;
-        setHasMore(false);
-      }
-      const updated = [...postsRef.current, ...res.data];
-      postsRef.current = updated;
-      setPosts(updated);
-  }
-  setLoading(false);
-  isFetchingRef.current = false;
-  if (!res.success) setHasMore(hasMoreRef.current);
-}
-
-  const getNotificationCount = async () => {
-    if (!user?.id) return;
-    const res = await unreadNotificationCount();
-    if (res.success) setNotificationCount(res.data || 0);
-  }
-
-  useEffect(() => {
-    if (!user?.id) return;
-
-    let postChannel = supabase
-      .channel(`posts-${Date.now()}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, handlePostEvent)
-      .subscribe();
-
-    let commentChannel = supabase
-      .channel(`comments-home-${Date.now()}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'comments' }, handleCommentEvent)
-      .subscribe();
-
-    let likeChannel = supabase
-      .channel(`postlikes-home-${Date.now()}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'postLikes' }, handleLikeEvent)
-      .subscribe();
-
-    let notificationChannel = supabase
-      .channel(`notifications-home-${Date.now()}`)
-      .on('postgres_changes', {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'notifications',
-        filter: `receiverId=eq.${user.id}`
-      }, handleNewNotification)
-      .subscribe();
-
-    getNotificationCount();
-    getPosts();
-
-    return () => {
-      supabase.removeChannel(postChannel);
-      supabase.removeChannel(commentChannel);
-      supabase.removeChannel(likeChannel);
-      supabase.removeChannel(notificationChannel);
-    }
-  }, [user?.id])
-
+  const unreadNotifications = useQuery({
+    queryKey: ['notifications', 'unreadCount'],
+    enabled: Boolean(user?.id),
+    queryFn: async () => {
+      const result = await unreadNotificationCount();
+      if (!result.success) throw new Error(result.error.message);
+      return result.data;
+    },
+  });
+  const notificationCount = unreadNotifications.data ?? 0;
   const onNotificationsPress = () => {
-    setNotificationCount(0);
-    void markAllNotificationsRead();
+    void markAllNotificationsRead().then(() => client.invalidateQueries({ queryKey: ['notifications', 'unreadCount'] }));
     router.push('/main/notifications');
-  }
+  };
 
   return (
     <ScreenWrapper bg="white">
@@ -267,19 +95,21 @@ const getPosts = async () => {
             />
           )}
           onEndReached={() => {
-            getPosts();
+            if (feed.hasNextPage && !feed.isFetching) void feed.fetchNextPage();
           }}
           onEndReachedThreshold={0.1}
           ListFooterComponent={
-            hasMore ? (
+            feed.isLoading || feed.isFetchingNextPage ? (
               <View style={{ marginVertical: posts.length === 0 ? 200 : 30 }}>
                 <Loading />
               </View>
-            ) : (
+            ) : feed.isError ? (
+              <Pressable onPress={() => { void (feed.isFetchNextPageError ? feed.fetchNextPage() : feed.refetch()); }}><Text style={styles.noPosts}>Could not load posts. Tap to retry.</Text></Pressable>
+            ) : !feed.hasNextPage ? (
               <View style={{ marginVertical: 30 }}>
                 <Text style={styles.noPosts}>No more posts</Text>
               </View>
-            )
+            ) : null
           }
         />
       </View>
