@@ -115,7 +115,7 @@ const PostCard = ({
 
     let res = await removePostLike(item?.id, currentUser?.id);
 
-    if (!res.success) {
+    if (res.error) {
       Alert.alert('Post', 'Like was not removed');
       setLikes(likes);
     }
@@ -128,7 +128,7 @@ const PostCard = ({
 
     let res = await createPostLike(data);
 
-    if (!res.success) {
+    if (res.error) {
       Alert.alert('Post', 'Like was not added');
       setLikes(likes);
     } else if (item?.userId && item?.userId !== currentUser?.id) {
@@ -150,7 +150,8 @@ const PostCard = ({
 
     if (item?.file) {
       setLoading(true);
-      let url = await downloadFile(getSupabaseFileUrl(item?.file)?.uri);
+      const source = getSupabaseFileUrl(item?.file)?.uri;
+      let url = source ? await downloadFile(source) : null;
       setLoading(false);
       if (url) {
         content.url = url;
