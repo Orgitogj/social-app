@@ -65,7 +65,7 @@ describe('story deep link routing', () => {
   });
 
   it('keeps a story link through sign-in and restores it afterwards', async () => {
-    const hook = renderHook(({ authenticated }) => useIncomingNavigation(true, authenticated), { initialProps: { authenticated: false } });
+    const hook = renderHook(({ authenticated }: { authenticated: boolean }) => useIncomingNavigation(true, authenticated), { initialProps: { authenticated: false } });
     await flush();
     await act(async () => { mockUrlListeners.forEach(listener => listener({ url: `supasocialapp://story/${storyId}` })); });
     expect(mockPush).not.toHaveBeenCalled();
