@@ -16,8 +16,9 @@ const Notifications = () => {
   const { user } = useAuth();
 
   useEffect(() => {
+    if (!user?.id) return;
     const getNotifications = async () => {
-      let res = await fetchNotifications(user?.id);
+      let res = await fetchNotifications(user.id);
       if (res.success) setNotifications(res.data || []);
     }
 
