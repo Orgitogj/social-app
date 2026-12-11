@@ -16,7 +16,7 @@ type CommentType = {
   id: string
   text: string
   created_at: string
-  user: UserInfo
+  user?: UserInfo
 }
 
 type CommentItemProps = {
