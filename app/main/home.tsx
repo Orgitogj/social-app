@@ -8,7 +8,7 @@ import { hp, wp } from '@/helpers/common';
 import Icon from '@/assets/icons';
 import { useRouter } from 'expo-router';
 import Avatar from '@/components/Avatar';
-import { fetchPosts } from '@/services/postService';
+import { fetchPosts, fetchPostDetails } from '@/services/postService';
 import { markAllNotificationsRead, unreadNotificationCount } from '@/services/notificationsService';
 import PostCard from '../../components/PostCard'
 import Loading from '@/components/Loading';
@@ -32,11 +32,11 @@ const Home = () => {
 
   const handlePostEvent = async (payload: any) => {
     if (payload.eventType === 'INSERT' && payload?.new?.id) {
-      let newPost = { ...payload.new };
-      let res = await getUserData(newPost.userId);
-      newPost.user = res.success ? res.data : {};
+      const res = await fetchPostDetails(payload.new.id);
+      if (!res.success) return;
+      const newPost = res.data;
       setPosts(prevPosts => {
-        const updated = [newPost, ...prevPosts];
+        const updated = [newPost, ...prevPosts.filter(post => post.id !== newPost.id)];
         postsRef.current = updated;
         return updated;
       });
@@ -52,11 +52,13 @@ const Home = () => {
     }
 
     if (payload.eventType === 'UPDATE' && payload?.new?.id) {
-      const updatedPost = payload.new;
+      const result = await fetchPostDetails(payload.new.id);
+      if (!result.success) return;
+      const updatedPost = result.data;
       setPosts(prevPosts => {
         const updated = prevPosts.map(post => {
           if (post.id !== updatedPost.id) return post;
-          return { ...post, body: updatedPost.body, file: updatedPost.file };
+          return { ...post, ...updatedPost };
         });
         postsRef.current = updated;
         return updated;
