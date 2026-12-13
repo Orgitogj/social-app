@@ -1,4 +1,4 @@
-import * as ImageManipulator from 'expo-image-manipulator';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { supabase } from '@/lib/supabase';
 import { deduplicate, type Cursor } from '@/helpers/pagination';
 import { messageInputSchema, messageReactionSchema, uuidSchema } from '@/helpers/validation';
@@ -152,8 +152,8 @@ export async function fetchMessages(conversationId: string, cursor?: Cursor | nu
   if (!parsedId.success) return resultFromError(parsedId.error);
   const { data, error } = await supabase.rpc('get_messages', {
     p_conversation_id: parsedId.data,
-    p_before_time: cursor?.created_at ?? null,
-    p_before_id: cursor?.id ?? null,
+    p_before_time: cursor?.created_at,
+    p_before_id: cursor?.id,
     p_limit: CHAT_PAGE_SIZE,
   });
   if (error) return resultFromError(error);
@@ -173,8 +173,8 @@ export async function fetchMessage(messageId: string): Promise<ServiceResult<Mes
 
 export async function fetchConversations(cursor?: Cursor | null): Promise<ServiceResult<{ items: Conversation[]; nextCursor: Cursor | null }>> {
   const { data, error } = await supabase.rpc('get_conversations', {
-    p_before_time: cursor?.created_at ?? null,
-    p_before_id: cursor?.id ?? null,
+    p_before_time: cursor?.created_at,
+    p_before_id: cursor?.id,
     p_limit: 30,
   });
   if (error) return resultFromError(error);
@@ -263,7 +263,7 @@ export async function uploadMessageImage(userId: string, uri: string): Promise<S
     const context = ImageManipulator.manipulate(uri);
     context.resize({ width: 1600, height: null });
     const image = await context.renderAsync();
-    const result = await image.saveAsync({ compress: 0.78, format: ImageManipulator.SaveFormat.JPEG });
+    const result = await image.saveAsync({ compress: 0.78, format: SaveFormat.JPEG });
     const upload = await uploadFile(parsedUser.data, result.uri, 'image/jpeg');
     return upload.success && upload.data
       ? { success: true, data: { path: upload.data, mimeType: 'image/jpeg' } }

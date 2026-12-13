@@ -1,15 +1,14 @@
 import { supabase } from '@/lib/supabase';
-import type { Comment, Post } from '@/types/domain';
+import type { Comment, Post, PostMedia } from '@/types/domain';
 import type { ServiceResult } from '@/types/result';
 import { uploadFileWithProgress } from '@/services/imageService';
 import { normalizeStoryMimeType } from '@/helpers/stories';
 import { IMAGE_SIZE_LIMIT, VIDEO_SIZE_LIMIT } from '@/constants';
 import type { ImagePickerAsset } from 'expo-image-picker';
-import type { PostMedia } from '@/types/domain';
 import { localFileSize } from '@/services/storyMediaService';
 
 export async function fetchPosts(limit = 20, userId?: string, _offset = 0): Promise<ServiceResult<Post[]>> {
-  const { data, error } = await supabase.rpc('get_feed', { p_mode: userId ? 'all' : 'all', p_user_id: userId ?? null, p_limit: limit });
+  const { data, error } = await supabase.rpc('get_feed', { p_mode: 'all', p_user_id: userId, p_limit: limit });
   return error ? { success: false, error: { code: 'networkError', message: 'Could not fetch posts', retryable: true } } : { success: true, data: (data ?? []) as Post[] };
 }
 export async function fetchPostDetails(postId: string): Promise<ServiceResult<Post & { comments: Comment[] }>> { const { data, error } = await supabase.rpc('get_post', { p_id: postId }).single(); return error ? { success: false, error: { code: 'notFound', message: 'Post unavailable', retryable: false } } : { success: true, data: { ...(data as Post), comments: [] } }; }
@@ -22,7 +21,7 @@ const extensions: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': '
 
 export async function preparePostMedia(asset: ImagePickerAsset, userId: string, mediaId: string) {
   const mimeType = normalizeStoryMimeType(asset.mimeType, asset.fileName ?? asset.uri);
-  const type = mimeType.startsWith('image/') ? 'image' : 'video';
+  const type: PostMedia['type'] = mimeType.startsWith('image/') ? 'image' : 'video';
   if (!extensions[mimeType] || !(asset.width > 0 && asset.height > 0)) return { success: false as const, msg: 'Choose a supported photo or video.' };
   const duration = type === 'video' && asset.duration ? asset.duration / 1000 : null;
   if (type === 'video' && (!duration || duration > 60)) return { success: false as const, msg: 'Choose a video up to 60 seconds long.' };
@@ -36,7 +35,7 @@ export async function preparePostMedia(asset: ImagePickerAsset, userId: string, 
 }
 
 export async function createOrUpdatePost(post: { id: string; editing: boolean; body: string; userId: string; visibility?: string; status?: string; file?: ImagePickerAsset | null; mediaId: string; existingMedia: PostMedia[] }) {
-  let media: any[] = post.existingMedia;
+  let media: Pick<PostMedia, 'type' | 'path' | 'mime_type' | 'width' | 'height' | 'duration' | 'size_bytes' | 'thumbnail_path'>[] = post.existingMedia;
   if (post.file) {
     const prepared = await preparePostMedia(post.file, post.userId, post.mediaId);
     if (!prepared.success) return prepared;

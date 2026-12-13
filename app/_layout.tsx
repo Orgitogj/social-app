@@ -71,7 +71,7 @@ function MainLayout() {
     if (!ready) return;
     const inApp = segments[0] === 'main';
     if (inApp && !authUser) router.replace('/welcome');
-    if (!authUser && (!segments.length || segments[0] === 'index')) router.replace('/welcome');
+    if (!authUser && (!segments.length || (segments[0] as string | undefined) === 'index')) router.replace('/welcome');
     if (!inApp && authUser) router.replace('/main/home');
   }, [authUser, ready, router, segments]);
 

@@ -13,23 +13,9 @@ import CommentItem from '@/components/CommentItem';
 import BackButton from '@/components/BackButton';
 import { supabase } from '@/lib/supabase';
 import { getUserData } from '@/services/userService';
-import {createNotification} from '../../services/notificationsService'
+import type { Comment, Like, Post } from '@/types/domain';
 
-interface PostType {
-  id: string;
-  body?: string;
-  file?: string | null;
-  userId: string;
-  created_at?: string;
-  user: {
-    id: string;
-    name: string;
-    image?: string | null;
-  };
-  postLikes: any[];
-  comments?: any[];
-  
-}
+type PostType = Post & { postLikes?: Like[]; comments: Comment[] };
 
 const PostDetails = () => {
 
@@ -60,16 +46,16 @@ const PostDetails = () => {
 
   const onDeleteComment = async (comment: { id: string; userId?: string }) => {
     let res = await removeComment(comment?.id);
-    if (res.success) {
+    if (!res.error) {
       setPost(prevPost => {
         if (!prevPost) return prevPost;
         return {
           ...prevPost,
-          comments: prevPost.comments?.filter(c => c.id !== comment.id)
+          comments: prevPost.comments.filter(c => c.id !== comment.id)
         };
       });
     } else {
-      Alert.alert('Comment', res.msg)
+      Alert.alert('Comment', 'Could not delete comment.')
     }
   }
 
@@ -130,45 +116,34 @@ const PostDetails = () => {
 }, [postId])
 
   const onNewComment = async () => {
-    if (!commentRef.current) return null;
+    if (!commentRef.current || !user || !post) return null;
    let data = {
-      userId: user?.id,
-      postId: post?.id,
+      userId: user.id,
+      postId: post.id,
       text: commentRef.current
     }
     setLoading(true);
     let res = await createComment(data);
     setLoading(false);
-    if (res.success) {
-
-      if (user?.id !== post?.userId){
-        let notify={
-          senderId:user.id,
-          receiverId:post?.userId,
-          title:'Commented on your post',
-          data:JSON.stringify({postId:post?.id,commentId:res?.data.id})
-        }
-
-        createNotification(notify);
-      }
+    if (!res.error) {
       const created = res.data;
       if (created) {
-        const profile = user ? { id: user.id, name: user.name, image: user.image } : {};
-        setPost(prev => prev ? { ...prev, comments: [{ ...created, user: profile }, ...(prev.comments || [])] } : prev);
+        const profile = { id: user.id, name: user.name, image: user.image };
+        setPost(prev => prev ? { ...prev, comments: prev.comments.some(comment => comment.id === created.id) ? prev.comments : [{ ...created, user: profile }, ...prev.comments] } : prev);
       }
       inputRef?.current?.clear();
       commentRef.current = "";
     } else {
-      Alert.alert('Comment', res.msg)
+      Alert.alert('Comment', 'Could not add comment.')
     }
   }
 
   const onDeletePost = async (item: any) => {
     let res = await removePost(postId as string);
-    if (res.success) {
+    if (!res.error) {
       router.back();
     } else {
-      Alert.alert('Post', res.msg)
+      Alert.alert('Post', 'Could not delete post.')
     }
   }
 
@@ -225,7 +200,7 @@ const PostDetails = () => {
                 <Loading size="small" />
               </View>
             ) : (
-              <TouchableOpacity style={styles.sendIcon} onPress={onNewComment}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Send comment" style={styles.sendIcon} onPress={onNewComment}>
                 <Icon name="send" color={theme.colors.primaryDark} />
               </TouchableOpacity>
             )
