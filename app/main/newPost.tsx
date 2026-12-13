@@ -21,30 +21,48 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import Icon from '@/assets/icons'
 import Button from '@/components/Button'
 import * as ImagePicker from 'expo-image-picker'
-import { getSupabaseFileUrl } from '@/services/imageService'
+import { supabase } from '@/lib/supabase'
+import type { PostMedia } from '@/types/domain'
 import { VideoView, useVideoPlayer } from 'expo-video'
-import { createOrUpdatePost } from "../../services/postService"
+import { createOrUpdatePost, fetchPostDetails } from "../../services/postService"
 
 const NewPost = () => {
 
-  const post = useLocalSearchParams<{ id?: string; body?: string; file?: string }>();
+  const post = useLocalSearchParams<{ id?: string }>();
   const bodyRef = useRef("");
   const editorRef = useRef<any>(null);
   const router = useRouter();
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
-  const [file, setFile] = useState<any>(null);
-  const localVideoPlayer = useVideoPlayer(typeof file === 'object' && file ? file.uri : '', player => { player.loop = true; });
+  const [file, setFile] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [existingMedia, setExistingMedia] = useState<PostMedia[]>([]);
+  const [existingUrl, setExistingUrl] = useState<string | null>(null);
+  const [initializing, setInitializing] = useState(Boolean(post.id));
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [postOptions, setPostOptions] = useState<{ visibility: string; status: string }>({ visibility: 'public', status: 'published' });
+  const postId = useRef(post.id ?? crypto.randomUUID());
+  const mediaId = useRef(crypto.randomUUID());
+  const localVideoPlayer = useVideoPlayer(file?.uri ?? existingUrl ?? '', player => { player.loop = true; });
 
   useEffect(() => {
-    if (post && post.id) {
-      bodyRef.current = post.body || '';
-      setFile(post.file || null);
-
-      setTimeout(() => {
-        editorRef?.current?.setContentHTML(post.body);
-      }, 300);
-    }
+    if (!post.id) return;
+    let active = true;
+    void (async () => {
+      const result = await fetchPostDetails(post.id!);
+      if (!active) return;
+      if (!result.success) { setLoadFailed(true); setInitializing(false); return; }
+      bodyRef.current = result.data.body;
+      setExistingMedia(result.data.media ?? []);
+      setPostOptions({ visibility: result.data.visibility, status: result.data.status });
+      setTimeout(() => editorRef.current?.setContentHTML(result.data.body), 300);
+      const path = result.data.media?.[0]?.path;
+      if (path) {
+        const { data } = await supabase.storage.from('uploads').createSignedUrl(path, 3600);
+        if (active) setExistingUrl(data?.signedUrl ?? null);
+      }
+      if (active) setInitializing(false);
+    })();
+    return () => { active = false; };
   }, [post.id]);
 
   const onPick = async (isImage: boolean) => {
@@ -65,23 +83,28 @@ const NewPost = () => {
     const result = await ImagePicker.launchImageLibraryAsync(mediaConfig);
     if (!result.canceled) {
       setFile(result.assets[0]);
+      mediaId.current = crypto.randomUUID();
     }
   }
 
   const onSubmit = async () => {
 
-    if (!bodyRef.current && !file) {
+    if (initializing || loadFailed || !user?.id) return;
+    if (!bodyRef.current && !file && !existingMedia.length) {
       Alert.alert('Post', "Please choose an image or add an post body")
       return
     }
 
-    let data: any = {
+    const data = {
+      id: postId.current,
+      editing: Boolean(post.id),
       file,
       body: bodyRef.current,
-      userId: user?.id,
+      userId: user.id,
+      mediaId: mediaId.current,
+      existingMedia,
+      ...postOptions,
     }
-
-    if (post && post.id) data.id = post.id;
 
     setLoading(true);
     let res: any = await createOrUpdatePost(data);
@@ -97,38 +120,6 @@ const NewPost = () => {
     }
   }
 
-  const isLocal = (file: any) => {
-    if (!file) return null;
-    if (typeof file == 'object') return true;
-    return false;
-  }
-
-  const getFileType = (file: any) => {
-    if (!file) {
-      return null;
-    }
-    if (isLocal(file)) {
-      return file.type;
-    }
-
-    if (file.includes('postImages')) {
-      return 'image';
-    }
-    if (file.includes('postVideos')) {
-      return 'video';
-    }
-    return null;
-  }
-
-  const getFileUri = (file: any) => {
-    if (!file) return null;
-    if (isLocal(file)) {
-      return file.uri;
-    }
-
-    return getSupabaseFileUrl(file)?.uri;
-  }
-
   return (
     <ScreenWrapper bg="white">
       <TouchableWithoutFeedback
@@ -138,7 +129,8 @@ const NewPost = () => {
         }}
       >
         <View style={styles.container}>
-          <Header title="Create post" />
+          <Header title={post.id ? 'Edit post' : 'Create post'} />
+          {loadFailed ? <Text>Could not load this post. Go back and try again.</Text> : null}
           <ScrollView
             contentContainerStyle={{ gap: 20 }}
             keyboardShouldPersistTaps="handled"
@@ -164,21 +156,21 @@ const NewPost = () => {
             </View>
 
             {
-              file && (
+              (file || existingMedia.length > 0) && (
                 <View style={styles.file}>
                   {
-                    getFileType(file) === 'video' ? (
+                    (file?.type ?? existingMedia[0]?.type) === 'video' ? (
                       <VideoView style={{ flex: 1 }} player={localVideoPlayer} nativeControls contentFit="cover" />
                     ) : (
                       <Image
-                        source={{ uri: getFileUri(file) }}
+                        source={{ uri: file?.uri ?? existingUrl ?? undefined }}
                         resizeMode='cover'
                         style={{ flex: 1 }}
                       />
                     )
                   }
 
-                  <TouchableOpacity style={styles.closeIcon} onPress={() => setFile(null)}>
+                  <TouchableOpacity style={styles.closeIcon} onPress={() => { setFile(null); setExistingMedia([]); setExistingUrl(null); }}>
                     <Icon name="delete" size={22} color="white" />
                   </TouchableOpacity>
                 </View>
@@ -201,7 +193,7 @@ const NewPost = () => {
           <Button
             buttonStyle={{ height: hp(6.2) }}
             title={post && post.id ? "Update" : "Post"}
-            loading={loading}
+            loading={loading || initializing}
             hasShadow={false}
             onPress={onSubmit}
           />
