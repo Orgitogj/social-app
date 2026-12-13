@@ -9,6 +9,7 @@ import ProfileStoryAvatar from '@/components/stories/ProfileStoryAvatar';
 import { selectPlaybackUrl } from '@/components/stories/StoryPlayer';
 import { storyKeys, useStoryMute } from '@/hooks/useStories';
 import type { Story, StoryTrayItem } from '@/types/domain';
+import { AuthProvider } from '@/contexts/AuthContexts';
 
 const mockPush = jest.fn();
 const mockRpc = jest.fn();
@@ -94,7 +95,7 @@ describe('profile story avatar', () => {
   function renderAvatar(own: boolean, stories: Story[] | undefined) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
     if (stories) client.setQueryData(storyKeys.author(authorId), stories);
-    render(<QueryClientProvider client={client}><ProfileStoryAvatar userId={authorId} name="Ava" image={null} size={60} own={own} /></QueryClientProvider>);
+    render(<QueryClientProvider client={client}><AuthProvider><ProfileStoryAvatar userId={authorId} name="Ava" image={null} size={60} own={own} /></AuthProvider></QueryClientProvider>);
     return client;
   }
 

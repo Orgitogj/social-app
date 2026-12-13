@@ -1,12 +1,12 @@
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert, KeyboardAvoidingView, Platform } from 'react-native'
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import ScreenWrapper from '@/components/screenWrapper'
 import { hp, wp } from '@/helpers/common'
 import { theme } from '@/constants/theme'
 import Header from '@/components/Header'
-import { Image } from 'expo-image'
+import Avatar from '@/components/Avatar'
 import { useAuth } from '@/contexts/AuthContexts'
-import { getUserImageSrc, uploadFile } from '@/services/imageService'
+import { uploadProfileImage } from '@/services/profileImageService'
 import Icon from '@/assets/icons'
 import Input from '@/components/Input'
 import Button from '@/components/Button'
@@ -26,6 +26,7 @@ const EditProfile = () => {
   const router = useRouter()
   const { user: currentUser, setUserData } = useAuth()
   const [loading, setLoading] = useState(false)
+  const imageId = useRef<string | null>(null)
   const [user, setUser] = useState<UserProfileForm>({
     name: '',
     phoneNumber: '',
@@ -61,6 +62,7 @@ const EditProfile = () => {
     })
 
     if (!result.canceled) {
+      imageId.current = crypto.randomUUID()
       setUser(prev => ({ ...prev, image: result.assets[0] }))
     }
   }
@@ -73,29 +75,26 @@ const EditProfile = () => {
       return
     }
 
+    if (!currentUser?.id || loading) return
     setLoading(true)
 
-    let updatedUser: UserProfileForm = { ...user }
-
-    if (updatedUser.image && typeof updatedUser.image === 'object') {
-      let imageRes = await uploadFile('profiles', updatedUser.image.uri, true)
-      if (imageRes.success && imageRes.data) {
-        updatedUser.image = imageRes.data
-      } else {
-        Alert.alert('Profile', imageRes.msg || 'Could not upload image')
-        setLoading(false)
-        return
-      }
-    }
-
     try {
-      const res = await updateUser(currentUser?.id, updatedUser)
+      let image = typeof user.image === 'string' ? user.image : null
+      if (user.image && typeof user.image === 'object') {
+        if (!imageId.current) imageId.current = crypto.randomUUID()
+        const imageRes = await uploadProfileImage(currentUser.id, imageId.current, user.image)
+        if (!imageRes.success) {
+          Alert.alert('Profile', imageRes.message)
+          return
+        }
+        image = imageRes.path
+      }
+      const res = await updateUser(currentUser.id, { ...user, image })
       if (res.success) {
-        setUser(updatedUser)
-        setUserData({ ...currentUser, ...updatedUser })
+        setUserData({ ...currentUser, ...res.data })
         router.back()
       } else {
-        Alert.alert('Profile', res.msg || 'Failed to update profile. Please try again.')
+        Alert.alert('Profile', res.error.message)
       }
     } catch (error) {
       Alert.alert('Profile', 'Something went wrong while updating your profile.')
@@ -104,8 +103,7 @@ const EditProfile = () => {
     }
   }
 
-  const imageSource =
-    user.image && typeof user.image === 'object' ? user.image.uri : getUserImageSrc(user.image)
+  const imageSource = user.image && typeof user.image === 'object' ? user.image.uri : user.image
 
   return (
     <ScreenWrapper bg="white">
@@ -125,7 +123,7 @@ const EditProfile = () => {
 
             <View style={styles.form}>
               <View style={styles.avatarContainer}>
-                <Image source={imageSource} style={styles.avatar} />
+                <Avatar uri={imageSource} size={hp(14)} rounded={theme.radius.xxl * 1.8} style={styles.avatar} />
 
                 <Pressable style={styles.cameraIcon} onPress={onPickImage}>
                   <Icon name="camera" size={20} strokeWidth={2.5} />
