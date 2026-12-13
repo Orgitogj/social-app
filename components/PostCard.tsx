@@ -9,8 +9,7 @@ import Icon from '@/assets/icons';
 import { Image } from 'expo-image';
 import { downloadFile, getSupabaseFileUrl } from '@/services/imageService';
 import { VideoView, useVideoPlayer } from 'expo-video';
-import { createPostLike, removePostLike } from '../services/postService'
-import { createNotification } from '@/services/notificationsService';
+import { usePostLike } from '@/hooks/usePosts';
 
 import Loading from './Loading';
 import { supabase } from '@/lib/supabase';
@@ -91,11 +90,7 @@ const PostCard = ({
 
   const [loading, setLoading] = useState(false);
 
-  const [likes, setLikes] = useState<any[]>([]);
-
-  useEffect(() => {
-    setLikes(item?.postLikes || []);
-  }, [item]);
+  const like = usePostLike(item, currentUser?.id);
 
   const openPostDetails = () => {
     if (!showMoreIcon) {
@@ -108,41 +103,11 @@ const PostCard = ({
     router.push({ pathname: '/main/profile', params: { userId: item?.userId } })
   }
 
- const onLike = async () => {
-  if (liked) {
-    let updatedLikes = likes.filter(like => like.userId !== currentUser?.id);
-    setLikes([...updatedLikes]);
-
-    let res = await removePostLike(item?.id, currentUser?.id);
-
-    if (res.error) {
-      Alert.alert('Post', 'Like was not removed');
-      setLikes(likes);
-    }
-  } else {
-    let data = {
-      userId: currentUser?.id,
-      postId: item?.id
-    };
-    setLikes([...likes, data]);
-
-    let res = await createPostLike(data);
-
-    if (res.error) {
-      Alert.alert('Post', 'Like was not added');
-      setLikes(likes);
-    } else if (item?.userId && item?.userId !== currentUser?.id) {
-      let notify = {
-        senderId: currentUser?.id,
-        receiverId: item?.userId,
-        title: 'Liked your post',
-        data: JSON.stringify({ postId: item?.id }),
-      }
-      let notifRes = await createNotification(notify);
-    } else {
-    }
-  }
-}
+  const onLike = async () => {
+    if (like.pending) return;
+    try { await like.setLiked(!like.liked); }
+    catch { Alert.alert('Post', 'Could not update like. Try again.'); }
+  };
   const onShare = async () => {
     let content: { message: string; url?: string } = {
       message: stripHtmlTags(item?.body || '')
@@ -175,7 +140,7 @@ const PostCard = ({
     ])
   }
 
-  const liked = likes.filter(like => like.userId === currentUser?.id)[0] ? true : false;
+  const liked = like.liked;
 
   const createdAt = moment(item?.created_at).format('MMM D');
 
@@ -251,7 +216,7 @@ const PostCard = ({
       </View>
 
       <View style={styles.footer}>
-        <TouchableOpacity style={styles.footerButton} onPress={onLike}>
+        <TouchableOpacity style={styles.footerButton} onPress={onLike} disabled={like.pending} accessibilityRole="button" accessibilityLabel={liked ? 'Unlike post' : 'Like post'}>
           <Icon
             name="heart"
             size={24}
@@ -259,7 +224,7 @@ const PostCard = ({
             fill={liked ? theme.colors.rose : 'transparent'}
             color={liked ? theme.colors.rose : theme.colors.textLight}
           />
-          <Text style={styles.count}>{likes?.length || 0}</Text>
+          <Text style={styles.count}>{like.count}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.footerButton} onPress={openPostDetails}>
@@ -271,7 +236,7 @@ const PostCard = ({
           />
 
           <Text style={styles.count}>
-            {item?.comments?.[0]?.count || 0}
+            {item?.comment_count ?? item?.comments?.[0]?.count ?? 0}
           </Text>
         </TouchableOpacity>
 

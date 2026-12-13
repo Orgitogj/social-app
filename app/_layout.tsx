@@ -83,6 +83,7 @@ function MainLayout() {
       .channel(`notification-badge:${authUser.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `receiverId=eq.${authUser.id}` }, () => {
         void client.invalidateQueries({ queryKey: ['notifications', 'unreadCount'], exact: true });
+        void client.invalidateQueries({ queryKey: ['notifications', 'list', authUser.id], exact: true });
       })
       .subscribe();
     return () => { void supabase.removeChannel(channel); };

@@ -25,6 +25,8 @@ import { supabase } from '@/lib/supabase'
 import type { PostMedia } from '@/types/domain'
 import { VideoView, useVideoPlayer } from 'expo-video'
 import { createOrUpdatePost, fetchPostDetails } from "../../services/postService"
+import { useQueryClient } from '@tanstack/react-query';
+import { postKeys } from '@/hooks/usePosts';
 
 const NewPost = () => {
 
@@ -32,6 +34,7 @@ const NewPost = () => {
   const bodyRef = useRef("");
   const editorRef = useRef<any>(null);
   const router = useRouter();
+  const client = useQueryClient();
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [file, setFile] = useState<ImagePicker.ImagePickerAsset | null>(null);
@@ -111,6 +114,7 @@ const NewPost = () => {
     setLoading(false);
 
     if (res?.success) {
+      void client.invalidateQueries({ queryKey: postKeys.all });
       setFile(null);
       bodyRef.current = ''
       editorRef.current?.setContentHTML('');

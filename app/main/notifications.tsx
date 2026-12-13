@@ -1,5 +1,6 @@
 import { View, Text, StyleSheet, ScrollView } from 'react-native'
-import React, { useEffect, useState } from 'react'
+import React, { useEffect } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router'
 import { fetchNotifications, markAllNotificationsRead } from '@/services/notificationsService';
 import { useAuth } from '@/contexts/AuthContexts';
@@ -11,20 +12,24 @@ import ScreenWrapper from '@/components/screenWrapper';
 
 const Notifications = () => {
 
-  const [notifications, setNotifications] = useState<any[]>([]);
   const router = useRouter();
   const { user } = useAuth();
+  const client = useQueryClient();
+  const notifications = useQuery({
+    queryKey: ['notifications', 'list', user?.id],
+    enabled: Boolean(user?.id),
+    queryFn: async () => {
+      if (!user?.id) throw new Error('Sign in to see notifications');
+      const result = await fetchNotifications(user.id);
+      if (!result.success) throw new Error(result.error.message);
+      return result.data;
+    },
+  });
 
   useEffect(() => {
     if (!user?.id) return;
-    const getNotifications = async () => {
-      let res = await fetchNotifications(user.id);
-      if (res.success) setNotifications(res.data || []);
-    }
-
-    void markAllNotificationsRead();
-    getNotifications();
-  }, [user?.id]);
+    void markAllNotificationsRead().then(() => client.invalidateQueries({ queryKey: ['notifications', 'unreadCount'] }));
+  }, [client, user?.id]);
 
   return (
     <ScreenWrapper>
@@ -33,7 +38,7 @@ const Notifications = () => {
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.listStyle}>
 
           {
-            notifications.map(item => {
+            (notifications.data ?? []).map(item => {
               return (
                 <Notification
                   item={item}
@@ -45,10 +50,11 @@ const Notifications = () => {
           }
 
           {
-            notifications.length === 0 && (
+            notifications.isSuccess && notifications.data.length === 0 && (
               <Text style={styles.noData}>No notifications yet</Text>
             )
           }
+          {notifications.isError ? <Text style={styles.noData} onPress={() => { void notifications.refetch(); }}>Could not load notifications. Tap to retry.</Text> : null}
         </ScrollView>
       </View>
     </ScreenWrapper>

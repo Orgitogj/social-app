@@ -1,177 +1,31 @@
-import { View, Text, TouchableOpacity, StyleSheet, Alert, Pressable, FlatList } from 'react-native'
-import React, { useEffect, useRef, useState } from 'react'
-import ScreenWrapper from '@/components/screenWrapper'
-import { useAuth } from '@/contexts/AuthContexts'
-import { useRouter, useLocalSearchParams } from 'expo-router'
-import Header from '@/components/Header'
-import { wp, hp } from '@/helpers/common'
-import { theme } from '@/constants/theme'
-import Icon from '../../assets/icons'
-import { supabase } from '@/lib/supabase'
-import { fetchPosts, fetchPostDetails } from '@/services/postService'
-import { getUserData } from '@/services/userService'
-import { startConversation } from '@/services/chatService'
-import { unregisterPushToken } from '@/services/pushService'
-import PostCard from '@/components/PostCard'
-import ProfileStoryAvatar from '@/components/stories/ProfileStoryAvatar'
-import { useStoryMute } from '@/hooks/useStories'
-import Loading from '@/components/Loading'
-
-const PAGE_SIZE = 4;
+import { View, Text, TouchableOpacity, StyleSheet, Alert, Pressable, FlatList } from 'react-native';
+import React from 'react';
+import ScreenWrapper from '@/components/screenWrapper';
+import { useAuth } from '@/contexts/AuthContexts';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import Header from '@/components/Header';
+import { wp, hp } from '@/helpers/common';
+import { theme } from '@/constants/theme';
+import Icon from '../../assets/icons';
+import { supabase } from '@/lib/supabase';
+import { startConversation } from '@/services/chatService';
+import { unregisterPushToken } from '@/services/pushService';
+import PostCard from '@/components/PostCard';
+import ProfileStoryAvatar from '@/components/stories/ProfileStoryAvatar';
+import { useStoryMute } from '@/hooks/useStories';
+import { usePostFeed, useProfileData } from '@/hooks/usePosts';
+import Loading from '@/components/Loading';
 
 const Profile = () => {
-  const { user: currentUser, setAuth } = useAuth()
-  const router = useRouter()
-  const { userId } = useLocalSearchParams<{ userId?: string }>()
-
-  const isOwnProfile = !userId || userId === currentUser?.id
-  const profileUserId = isOwnProfile ? currentUser?.id : userId
-
-  const [profileUser, setProfileUser] = useState<any>(null)
-  const displayUser = isOwnProfile ? currentUser : profileUser
-  const displayUserRef = useRef(displayUser)
-  useEffect(() => { displayUserRef.current = displayUser }, [displayUser])
-
-  const [posts, setPosts] = useState<any[]>([]);
-  const [hasMore, setHasMore] = useState(true);
-  const [loading, setLoading] = useState(false);
-
-  const isFetchingRef = useRef(false);
-  const hasMoreRef = useRef(true);
-  const postsRef = useRef<any[]>([]);
-
-  const loadProfileUser = async () => {
-    if (isOwnProfile) return;
-    if (!profileUserId) return;
-    let res = await getUserData(profileUserId);
-    if (res.success) setProfileUser(res.data);
-  }
-
-  const getPosts = async () => {
-    if (!hasMoreRef.current || isFetchingRef.current || !profileUserId) return;
-
-    isFetchingRef.current = true;
-    setLoading(true);
-
-    const offset = postsRef.current.length;
-    let res = await fetchPosts(PAGE_SIZE, profileUserId, offset);
-
-    if (res.success && res.data) {
-      if (res.data.length < PAGE_SIZE) {
-        hasMoreRef.current = false;
-        setHasMore(false);
-      }
-      const updated = [...postsRef.current, ...res.data];
-      postsRef.current = updated;
-      setPosts(updated);
-    } else {
-      hasMoreRef.current = false;
-      setHasMore(false);
-    }
-
-    setLoading(false);
-    isFetchingRef.current = false;
-  }
-
-  useEffect(() => {
-    hasMoreRef.current = true;
-    postsRef.current = [];
-    setPosts([]);
-    setHasMore(true);
-
-    loadProfileUser();
-    getPosts();
-  }, [profileUserId])
-
-  useEffect(() => {
-    if (!profileUserId) return;
-
-    const handlePostEvent = async (payload: any) => {
-      if (payload.eventType === 'INSERT' && payload?.new?.id) {
-        const result = await fetchPostDetails(payload.new.id);
-        if (!result.success) return;
-        setPosts(prevPosts => {
-          if (prevPosts.some(p => p.id === payload.new.id)) return prevPosts;
-          const newPost = result.data;
-          const updated = [newPost, ...prevPosts];
-          postsRef.current = updated;
-          return updated;
-        });
-      }
-
-      if (payload.eventType === 'DELETE' && payload?.old?.id) {
-        const deletedId = payload.old.id;
-        setPosts(prevPosts => {
-          const updated = prevPosts.filter(post => post.id !== deletedId);
-          postsRef.current = updated;
-          return updated;
-        });
-      }
-
-      if (payload.eventType === 'UPDATE' && payload?.new?.id) {
-        const result = await fetchPostDetails(payload.new.id);
-        if (!result.success) return;
-        const updatedPost = result.data;
-        if (updatedPost.userId !== profileUserId) return;
-        setPosts(prevPosts => {
-          const updated = prevPosts.map(post => {
-            if (post.id !== updatedPost.id) return post;
-            return { ...post, ...updatedPost };
-          });
-          postsRef.current = updated;
-          return updated;
-        });
-      }
-    }
-
-    const handleLikeEvent = (payload: any) => {
-      if (payload.eventType === 'INSERT' && payload?.new?.postId) {
-        const postId = payload.new.postId;
-        setPosts(prevPosts => {
-          const updated = prevPosts.map(post => {
-            if (post.id !== postId) return post;
-            const currentLikes = post?.postLikes || [];
-            if (currentLikes.some((l: any) => l.id === payload.new.id)) return post;
-            return { ...post, postLikes: [...currentLikes, payload.new] };
-          });
-          postsRef.current = updated;
-          return updated;
-        });
-      }
-
-      if (payload.eventType === 'DELETE' && payload?.old?.id) {
-        setPosts(prevPosts => {
-          const updated = prevPosts.map(post => {
-            const currentLikes = post?.postLikes || [];
-            if (!currentLikes.some((l: any) => l.id === payload.old.id)) return post;
-            return { ...post, postLikes: currentLikes.filter((l: any) => l.id !== payload.old.id) };
-          });
-          postsRef.current = updated;
-          return updated;
-        });
-      }
-    }
-
-    let postChannel = supabase
-      .channel(`posts-profile-${profileUserId}-${Date.now()}`)
-      .on('postgres_changes', {
-        event: '*',
-        schema: 'public',
-        table: 'posts',
-        filter: `userId=eq.${profileUserId}`
-      }, handlePostEvent)
-      .subscribe();
-
-    let likeChannel = supabase
-      .channel(`postlikes-profile-${profileUserId}-${Date.now()}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'postLikes' }, handleLikeEvent)
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(postChannel);
-      supabase.removeChannel(likeChannel);
-    }
-  }, [profileUserId])
+  const { user: currentUser } = useAuth();
+  const router = useRouter();
+  const { userId } = useLocalSearchParams<{ userId?: string }>();
+  const isOwnProfile = !userId || userId === currentUser?.id;
+  const profileUserId = isOwnProfile ? currentUser?.id : userId;
+  const profile = useProfileData(isOwnProfile ? undefined : profileUserId);
+  const displayUser = isOwnProfile ? currentUser : profile.data;
+  const feed = usePostFeed(profileUserId ? currentUser?.id : undefined, profileUserId);
+  const posts = feed.posts;
 
   const onLogout = async () => {
     await unregisterPushToken()
@@ -224,19 +78,21 @@ const Profile = () => {
           />
         )}
         onEndReached={() => {
-          getPosts();
+          if (feed.hasNextPage && !feed.isFetching) void feed.fetchNextPage();
         }}
         onEndReachedThreshold={0.1}
         ListFooterComponent={
-          hasMore ? (
+          feed.isLoading || feed.isFetchingNextPage ? (
             <View style={{ marginVertical: posts.length === 0 ? 100 : 30 }}>
               <Loading />
             </View>
-          ) : (
+          ) : feed.isError ? (
+            <Pressable onPress={() => { void (feed.isFetchNextPageError ? feed.fetchNextPage() : feed.refetch()); }}><Text style={styles.noPosts}>Could not load posts. Tap to retry.</Text></Pressable>
+          ) : !feed.hasNextPage ? (
             <View style={{ marginVertical: 30 }}>
               <Text style={styles.noPosts}>No more posts</Text>
             </View>
-          )
+          ) : null
         }
       />
     </ScreenWrapper>
