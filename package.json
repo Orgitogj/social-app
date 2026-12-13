@@ -2,13 +2,6 @@
   "name": "supa-social-app",
   "main": "expo-router/entry",
   "version": "1.0.0",
-  "expo": {
-    "doctor": {
-      "reactNativeDirectoryCheck": {
-        "exclude": ["react-native-render-html"]
-      }
-    }
-  },
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
@@ -25,6 +18,7 @@
   "dependencies": {
     "@hugeicons/core-free-icons": "^4.2.2",
     "@hugeicons/react-native": "^1.0.15",
+    "@native-html/render": "^1.0.4",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-navigation/native": "^7.1.8",
     "@supabase/supabase-js": "^2.110.5",
@@ -61,7 +55,6 @@
     "react-native-gesture-handler": "~2.28.0",
     "react-native-pell-rich-editor": "^1.10.0",
     "react-native-reanimated": "~4.1.1",
-    "react-native-render-html": "^6.3.4",
     "react-native-safe-area-context": "~5.6.0",
     "react-native-screens": "~4.16.0",
     "react-native-svg": "15.12.1",

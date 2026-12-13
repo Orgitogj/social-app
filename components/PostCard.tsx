@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Dimensions, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import moment from 'moment';
-import RenderHtml from 'react-native-render-html';
 import { theme } from '@/constants/theme';
 import { hp, wp, stripHtmlTags } from '@/helpers/common';
 import Avatar from './Avatar';
@@ -14,6 +13,7 @@ import { usePostLike } from '@/hooks/usePosts';
 import Loading from './Loading';
 import { supabase } from '@/lib/supabase';
 import type { PostMedia } from '@/types/domain';
+import PostBody from '@/components/PostBody';
 
 type PostCardProps = {
   item: any;
@@ -24,23 +24,6 @@ type PostCardProps = {
   showDelete?: boolean;
   onDelete?: (item: any) => void;
   onEdit?: (item: any) => void;
-};
-
-const textStyle = {
-  color: theme.colors.dark,
-  fontSize: hp(1.5)
-};
-
-const tagsStyles = {
-  div: textStyle,
-  p: textStyle,
-  ol: textStyle,
-  h1: {
-    color: theme.colors.dark
-  },
-  h4: {
-    color: theme.colors.dark
-  }
 };
 
 const VideoPreview = ({ uri }: { uri: string }) => {
@@ -204,11 +187,7 @@ const PostCard = ({
       <View style={styles.content}>
         <View style={styles.postBody}>
           {item?.body && (
-            <RenderHtml
-              contentWidth={Dimensions.get('window').width - 40}
-              source={{ html: item?.body }}
-              tagsStyles={tagsStyles}
-            />
+            <PostBody html={item.body} />
           )}
         </View>
 
