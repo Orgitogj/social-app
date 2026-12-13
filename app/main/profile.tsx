@@ -8,7 +8,7 @@ import { wp, hp } from '@/helpers/common'
 import { theme } from '@/constants/theme'
 import Icon from '../../assets/icons'
 import { supabase } from '@/lib/supabase'
-import { fetchPosts } from '@/services/postService'
+import { fetchPosts, fetchPostDetails } from '@/services/postService'
 import { getUserData } from '@/services/userService'
 import { startConversation } from '@/services/chatService'
 import { unregisterPushToken } from '@/services/pushService'
@@ -86,16 +86,13 @@ const Profile = () => {
   useEffect(() => {
     if (!profileUserId) return;
 
-    const handlePostEvent = (payload: any) => {
+    const handlePostEvent = async (payload: any) => {
       if (payload.eventType === 'INSERT' && payload?.new?.id) {
+        const result = await fetchPostDetails(payload.new.id);
+        if (!result.success) return;
         setPosts(prevPosts => {
           if (prevPosts.some(p => p.id === payload.new.id)) return prevPosts;
-          const newPost = {
-            ...payload.new,
-            user: displayUserRef.current,
-            postLikes: [],
-            comments: [{ count: 0 }],
-          };
+          const newPost = result.data;
           const updated = [newPost, ...prevPosts];
           postsRef.current = updated;
           return updated;
@@ -112,12 +109,14 @@ const Profile = () => {
       }
 
       if (payload.eventType === 'UPDATE' && payload?.new?.id) {
-        const updatedPost = payload.new;
+        const result = await fetchPostDetails(payload.new.id);
+        if (!result.success) return;
+        const updatedPost = result.data;
         if (updatedPost.userId !== profileUserId) return;
         setPosts(prevPosts => {
           const updated = prevPosts.map(post => {
             if (post.id !== updatedPost.id) return post;
-            return { ...post, body: updatedPost.body, file: updatedPost.file };
+            return { ...post, ...updatedPost };
           });
           postsRef.current = updated;
           return updated;
