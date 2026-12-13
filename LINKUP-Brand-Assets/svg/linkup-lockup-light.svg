@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1900 480" role="img" aria-labelledby="title">
+  <title id="title">LINKUP logo for light backgrounds</title>
+  <defs>
+    <linearGradient id="v" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#635BFF"/><stop offset="1" stop-color="#8B5CF6"/></linearGradient>
+    <linearGradient id="h" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8B5CF6"/><stop offset="1" stop-color="#22D3EE"/></linearGradient>
+  </defs>
+  <g transform="translate(35 24) scale(.42)">
+    <rect x="196" y="116" width="330" height="706" rx="165" fill="none" stroke="url(#v)" stroke-width="112"/>
+    <rect x="314" y="530" width="604" height="330" rx="165" fill="none" stroke="url(#h)" stroke-width="112"/>
+    <circle cx="453" cy="695" r="56" fill="#8B5CF6"/>
+  </g>
+  <text x="520" y="316" fill="#12141A" font-family="Plus Jakarta Sans, DejaVu Sans, sans-serif" font-size="230" font-weight="700" letter-spacing="10">LINKUP</text>
+</svg>
