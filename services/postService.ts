@@ -1,6 +1,12 @@
 import { supabase } from '@/lib/supabase';
 import type { Comment, Post } from '@/types/domain';
 import type { ServiceResult } from '@/types/result';
+import { uploadFileWithProgress } from '@/services/imageService';
+import { normalizeStoryMimeType } from '@/helpers/stories';
+import { IMAGE_SIZE_LIMIT, VIDEO_SIZE_LIMIT } from '@/constants';
+import type { ImagePickerAsset } from 'expo-image-picker';
+import type { PostMedia } from '@/types/domain';
+import { localFileSize } from '@/services/storyMediaService';
 
 export async function fetchPosts(limit = 20, userId?: string, _offset = 0): Promise<ServiceResult<Post[]>> {
   const { data, error } = await supabase.rpc('get_feed', { p_mode: userId ? 'all' : 'all', p_user_id: userId ?? null, p_limit: limit });
@@ -12,4 +18,36 @@ export async function removeComment(commentId: string) { return supabase.from('c
 export async function removePost(postId: string) { return supabase.from('posts').delete().eq('id', postId); }
 export async function createPostLike(postLike: { postId: string; userId: string }) { return supabase.from('postLikes').insert(postLike).select().single(); }
 export async function removePostLike(postId: string, userId: string) { return supabase.from('postLikes').delete().eq('postId', postId).eq('userId', userId); }
-export async function createOrUpdatePost(post: { id?: string; body: string; userId: string; visibility?: string; status?: string; file?: unknown }) { const fn = post.id ? 'update_post' : 'create_post'; const { data, error } = await supabase.rpc(fn, { p_id: post.id ?? crypto.randomUUID(), p_body: post.body, p_visibility: post.visibility ?? 'public', p_status: post.status ?? 'published', p_media: [] }); return error ? { success: false, msg: 'Could not save post' } : { success: true, data }; }
+const extensions: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' };
+
+export async function preparePostMedia(asset: ImagePickerAsset, userId: string, mediaId: string) {
+  const mimeType = normalizeStoryMimeType(asset.mimeType, asset.fileName ?? asset.uri);
+  const type = mimeType.startsWith('image/') ? 'image' : 'video';
+  if (!extensions[mimeType] || !(asset.width > 0 && asset.height > 0)) return { success: false as const, msg: 'Choose a supported photo or video.' };
+  const duration = type === 'video' && asset.duration ? asset.duration / 1000 : null;
+  if (type === 'video' && (!duration || duration > 60)) return { success: false as const, msg: 'Choose a video up to 60 seconds long.' };
+  try {
+    const size = localFileSize(asset.uri) ?? asset.fileSize ?? (await (await fetch(asset.uri)).blob()).size;
+    if (!size || size > (type === 'image' ? IMAGE_SIZE_LIMIT : VIDEO_SIZE_LIMIT)) return { success: false as const, msg: 'Photo or video is too large or could not be read.' };
+    return { success: true as const, data: { type, path: `${userId}/posts/${mediaId}.${extensions[mimeType]}`, mime_type: mimeType, width: Math.round(asset.width), height: Math.round(asset.height), duration, size_bytes: size, thumbnail_path: null } };
+  } catch {
+    return { success: false as const, msg: 'Could not read this file.' };
+  }
+}
+
+export async function createOrUpdatePost(post: { id: string; editing: boolean; body: string; userId: string; visibility?: string; status?: string; file?: ImagePickerAsset | null; mediaId: string; existingMedia: PostMedia[] }) {
+  let media: any[] = post.existingMedia;
+  if (post.file) {
+    const prepared = await preparePostMedia(post.file, post.userId, post.mediaId);
+    if (!prepared.success) return prepared;
+    const uploaded = await uploadFileWithProgress(prepared.data.path, post.file.uri, prepared.data.mime_type);
+    if (!uploaded.success) return { success: false as const, msg: 'Upload failed. Check your connection and try again.' };
+    media = [prepared.data];
+  }
+  try {
+    const { data, error } = await supabase.rpc(post.editing ? 'update_post' : 'create_post', { p_id: post.id, p_body: post.body, p_visibility: post.visibility ?? 'public', p_status: post.status ?? 'published', p_media: media });
+    return error ? { success: false as const, msg: 'Could not save post. Please try again.' } : { success: true as const, data };
+  } catch {
+    return { success: false as const, msg: 'Could not save post. Check your connection and try again.' };
+  }
+}

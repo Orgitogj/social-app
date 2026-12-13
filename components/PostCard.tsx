@@ -13,6 +13,8 @@ import { createPostLike, removePostLike } from '../services/postService'
 import { createNotification } from '@/services/notificationsService';
 
 import Loading from './Loading';
+import { supabase } from '@/lib/supabase';
+import type { PostMedia } from '@/types/domain';
 
 type PostCardProps = {
   item: any;
@@ -45,6 +47,22 @@ const tagsStyles = {
 const VideoPreview = ({ uri }: { uri: string }) => {
   const player = useVideoPlayer(uri, current => { current.loop = true; });
   return <VideoView style={[styles.postMedia, { height: hp(30) }]} player={player} nativeControls contentFit="cover" />;
+};
+
+const PostMediaView = ({ media }: { media: PostMedia }) => {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => {
+      const { data } = await supabase.storage.from('uploads').createSignedUrl(media.path, 3600);
+      if (active) setUrl(data?.signedUrl ?? null);
+    };
+    void refresh();
+    const timer = setInterval(() => { void refresh(); }, 50 * 60 * 1000);
+    return () => { active = false; clearInterval(timer); };
+  }, [media.path]);
+  if (!url) return <View style={styles.postMedia}><Loading /></View>;
+  return media.type === 'video' ? <VideoPreview uri={url} /> : <Image source={{ uri: url }} transition={100} style={styles.postMedia} contentFit="cover" />;
 };
 
 const PostCard = ({
@@ -228,18 +246,7 @@ const PostCard = ({
           )}
         </View>
 
-        {item?.file && item?.file.includes('postImages') && (
-          <Image
-            source={getSupabaseFileUrl(item?.file)}
-            transition={100}
-            style={styles.postMedia}
-            contentFit="cover"
-          />
-        )}
-
-        {item?.file && item?.file.includes('postVideos') && (
-          <VideoPreview uri={getSupabaseFileUrl(item?.file)?.uri || ''} />
-        )}
+        {(item?.media ?? []).map((media: PostMedia) => <PostMediaView key={media.id} media={media} />)}
       </View>
 
       <View style={styles.footer}>
