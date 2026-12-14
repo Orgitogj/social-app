@@ -11,6 +11,7 @@ export const postKeys = {
   feeds: ['posts', 'feed'] as const,
   feed: (viewerId: string, authorId?: string) => ['posts', 'feed', viewerId, authorId ?? 'all'] as const,
   detail: (viewerId: string, postId: string) => ['posts', 'detail', viewerId, postId] as const,
+  comments: (viewerId: string, postId: string) => ['posts', 'comments', viewerId, postId] as const,
 };
 
 export function usePostFeed(viewerId?: string, authorId?: string) {
@@ -67,10 +68,9 @@ export function usePostDetails(viewerId?: string, postId?: string) {
     enabled: Boolean(viewerId && postId),
     queryFn: async () => {
       if (!postId) throw new Error('Post unavailable');
-      const [post, comments] = await Promise.all([fetchPostDetails(postId), fetchPostComments(postId)]);
+      const post = await fetchPostDetails(postId);
       if (!post.success) throw new Error(post.error.message);
-      if (!comments.success) throw new Error(comments.error.message);
-      return { ...post.data, comments: comments.data };
+      return post.data;
     },
   });
   useEffect(() => {
@@ -79,11 +79,28 @@ export function usePostDetails(viewerId?: string, postId?: string) {
     const channel = supabase.channel(`post-detail:${viewerId}:${postId}:${instanceId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'posts', filter: `id=eq.${postId}` }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'postLikes', filter: `postId=eq.${postId}` }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'comments', filter: `postId=eq.${postId}` }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'comments', filter: `postId=eq.${postId}` }, () => { refresh(); void client.invalidateQueries({ queryKey: postKeys.comments(viewerId, postId), exact: true }); })
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
   }, [client, instanceId, postId, viewerId]);
   return query;
+}
+
+export function usePostComments(viewerId?: string, postId?: string) {
+  const query = useInfiniteQuery({
+    queryKey: postKeys.comments(viewerId ?? 'missing', postId ?? 'missing'),
+    enabled: Boolean(viewerId && postId),
+    initialPageParam: null as Cursor | null,
+    queryFn: async ({ pageParam }) => {
+      if (!postId) throw new Error('Post unavailable');
+      const result = await fetchPostComments(postId, pageParam);
+      if (!result.success) throw new Error(result.error.message);
+      return result.data;
+    },
+    getNextPageParam: page => page.nextCursor,
+  });
+  const comments = useMemo(() => deduplicate(query.data?.pages.flatMap(page => page.items) ?? []), [query.data]);
+  return { ...query, comments };
 }
 
 export function useProfileData(userId?: string) {
