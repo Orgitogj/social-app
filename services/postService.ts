@@ -13,9 +13,10 @@ export async function fetchPosts(limit = 20, userId?: string, cursor?: Cursor | 
   return error ? { success: false, error: { code: 'networkError', message: 'Could not fetch posts', retryable: true } } : { success: true, data: pageFrom((data ?? []) as Post[], limit) };
 }
 export async function fetchPostDetails(postId: string): Promise<ServiceResult<Post & { comments: Comment[] }>> { const { data, error } = await supabase.rpc('get_post', { p_id: postId }).single(); return error || !data ? { success: false, error: { code: 'notFound', message: 'Post unavailable', retryable: false } } : { success: true, data: { ...(data as Post), comments: [] } }; }
-export async function fetchPostComments(postId: string): Promise<ServiceResult<Comment[]>> {
-  const { data, error } = await supabase.rpc('get_comments', { p_post_id: postId, p_limit: 30 });
-  return error ? { success: false, error: { code: 'networkError', message: 'Could not fetch comments', retryable: true } } : { success: true, data: (data ?? []) as Comment[] };
+export async function fetchPostComments(postId: string, cursor?: Cursor | null): Promise<ServiceResult<Page<Comment>>> {
+  const limit = 30;
+  const { data, error } = await supabase.rpc('get_comments', { p_post_id: postId, p_limit: limit, p_before_time: cursor?.created_at, p_before_id: cursor?.id });
+  return error ? { success: false, error: { code: 'networkError', message: 'Could not fetch comments', retryable: true } } : { success: true, data: pageFrom((data ?? []) as Comment[], limit) };
 }
 export async function createComment(comment: { postId: string; userId: string; text: string; parentId?: string | null }) { return supabase.from('comments').insert(comment).select().single(); }
 export async function removeComment(commentId: string) { return supabase.from('comments').delete().eq('id', commentId); }
