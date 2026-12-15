@@ -1,6 +1,6 @@
 import React from 'react';
 import { HugeiconsIcon } from '@hugeicons/react-native';
-import { HeartIcon } from '@hugeicons/core-free-icons';
+import HeartIcon from '@hugeicons/core-free-icons/dist/esm/HeartIcon';
 import Svg, { Path } from 'react-native-svg';
 import { View } from 'react-native';
 
