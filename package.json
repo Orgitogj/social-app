@@ -9,6 +9,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
+    "check:web-bundle": "node scripts/check-web-bundle.mjs",
     "test": "jest",
     "test:db": "supabase test db",
     "db:start": "supabase start",

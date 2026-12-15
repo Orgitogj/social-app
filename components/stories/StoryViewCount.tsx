@@ -1,7 +1,7 @@
 import React, { memo } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { HugeiconsIcon } from '@hugeicons/react-native';
-import { ViewIcon } from '@hugeicons/core-free-icons';
+import ViewIcon from '@hugeicons/core-free-icons/dist/esm/ViewIcon';
 import { theme } from '@/constants/theme';
 
 export function viewCountLabel(count: number | null | undefined) {

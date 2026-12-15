@@ -1,7 +1,7 @@
 import React, { memo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { HugeiconsIcon } from '@hugeicons/react-native';
-import { SentIcon } from '@hugeicons/core-free-icons';
+import SentIcon from '@hugeicons/core-free-icons/dist/esm/SentIcon';
 import { theme } from '@/constants/theme';
 
 type StoryReplyBarProps = { authorName: string; sending: boolean; onSend: (text: string) => Promise<boolean>; onFocusChange: (focused: boolean) => void };

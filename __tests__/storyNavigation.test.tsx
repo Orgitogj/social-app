@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
 import { useIncomingNavigation } from '@/hooks/useIncomingNavigation';
@@ -16,6 +16,8 @@ const mockRpc = jest.fn();
 const mockUrlListeners: ((event: { url: string }) => void)[] = [];
 const mockLastResponse: { value: unknown } = { value: null };
 const mockClearLast = jest.fn();
+const mockGetLast = jest.fn(() => mockLastResponse.value);
+const mockNotificationListener = jest.fn(() => ({ remove: jest.fn() }));
 
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('expo-linking', () => ({
@@ -26,9 +28,9 @@ jest.mock('expo-linking', () => ({
   },
 }));
 jest.mock('expo-notifications', () => ({
-  getLastNotificationResponse: () => mockLastResponse.value,
+  getLastNotificationResponse: () => mockGetLast(),
   clearLastNotificationResponse: () => mockClearLast(),
-  addNotificationResponseReceivedListener: () => ({ remove: jest.fn() }),
+  addNotificationResponseReceivedListener: () => mockNotificationListener(),
 }));
 jest.mock('expo-image', () => ({ Image: () => null }));
 jest.mock('expo-video', () => ({ useVideoPlayer: () => ({}), VideoView: () => null }));
@@ -88,6 +90,21 @@ describe('story deep link routing', () => {
     await flush();
     await act(async () => { mockUrlListeners.forEach(listener => listener({ url: 'supasocialapp://story/1%27%20or%201%3D1' })); });
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('handles links on web without calling native notification APIs', async () => {
+    const platform = jest.replaceProperty(Platform, 'OS', 'web');
+    try {
+      const hook = renderHook(() => useIncomingNavigation(true, true));
+      await flush();
+      await act(async () => { mockUrlListeners.forEach(listener => listener({ url: `supasocialapp://story/${storyId}` })); });
+      expect(mockPush).toHaveBeenCalledWith(storyHref);
+      expect(mockGetLast).not.toHaveBeenCalled();
+      expect(mockNotificationListener).not.toHaveBeenCalled();
+      hook.unmount();
+    } finally {
+      platform.restore();
+    }
   });
 });
 

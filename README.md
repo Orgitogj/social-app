@@ -67,6 +67,10 @@ npx expo run:ios
 
 Native commands require a local development build and platform toolchains. EAS builds require an EAS project and native identifiers supplied through environment or app configuration.
 
+Web production builds split routes using Expo Router's experimental SDK 54 async routes feature. Native route loading remains unchanged. Import individual Hugeicons from `@hugeicons/core-free-icons/dist/esm/<IconName>` to avoid bundling the entire icon catalog; the package's individual type declarations and CommonJS files are currently missing, so `types/hugeicons.d.ts` and the Jest mapping provide compatibility.
+
+After `npx expo export --platform web`, run `npm run check:web-bundle` to report the initial JavaScript size for representative routes and enforce the 950,000-byte gzip limit. The check also runs in CI. Set `WEB_BUNDLE_MAX_GZIP_BYTES` to a positive integer for a different local budget; the CI budget uses the default. The report sums the gzip size of scripts referenced by each exported HTML page, so subsequent navigation can fetch additional route chunks.
+
 ## OAuth and push notifications
 
 Configure Google and Apple OAuth redirect URLs in Supabase and set the provider flags only after the native client IDs and URL scheme are available. Push notifications require an EAS project ID, native push credentials, and `expo-notifications` configuration in a development or production build; Expo Go cannot provide all native push functionality. Push delivery is performed only by `dispatch-push` with its server-side secret. After deployment, store two Supabase Vault secrets so the database can wake the dispatcher: `push_dispatch_url` (`https://<project-ref>.supabase.co/functions/v1/dispatch-push`) and `push_dispatch_secret` (the same value as the Edge Function `PUSH_FUNCTION_SECRET`). Without them, notifications are still queued and `pg_cron` remains the recovery path.
