@@ -1,6 +1,6 @@
 import { ScrollView, StyleSheet, View, Text, TouchableOpacity, Alert, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import React, { useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { createComment, removeComment, removePost } from '@/services/postService';
 import { hp, wp } from '@/helpers/common';
@@ -12,8 +12,9 @@ import Input from '@/components/Input';
 import Icon from '@/assets/icons';
 import CommentItem from '@/components/CommentItem';
 import BackButton from '@/components/BackButton';
-import { postKeys, usePostDetails } from '@/hooks/usePosts';
+import { postKeys, usePostComments, usePostDetails } from '@/hooks/usePosts';
 import type { Comment, Post } from '@/types/domain';
+import type { Cursor, Page } from '@/helpers/pagination';
 
 const PostDetails = () => {
   const { postId, commentId } = useLocalSearchParams<{ postId?: string; commentId?: string }>();
@@ -21,6 +22,8 @@ const PostDetails = () => {
   const router = useRouter();
   const client = useQueryClient();
   const detail = usePostDetails(user?.id, postId);
+  const commentsQuery = usePostComments(user?.id, postId);
+  const comments = commentsQuery.comments;
   const post = detail.data;
   const inputRef = useRef<TextInput>(null);
   const commentRef = useRef('');
@@ -30,7 +33,7 @@ const PostDetails = () => {
   const onDeleteComment = async (comment: { id: string }) => {
     const result = await removeComment(comment.id);
     if (result.error) return Alert.alert('Comment', 'Could not delete comment.');
-    if (postId && user?.id) client.setQueryData<Post & { comments: Comment[] }>(postKeys.detail(user.id, postId), previous => previous ? { ...previous, comments: previous.comments.filter(item => item.id !== comment.id) } : previous);
+    if (postId && user?.id) client.setQueryData<InfiniteData<Page<Comment>, Cursor | null>>(postKeys.comments(user.id, postId), previous => previous ? { ...previous, pages: previous.pages.map(page => ({ ...page, items: page.items.filter(item => item.id !== comment.id) })) } : previous);
     void refresh();
   };
 
@@ -41,7 +44,7 @@ const PostDetails = () => {
       const result = await createComment({ userId: user.id, postId: post.id, text: commentRef.current });
       if (result.error) return Alert.alert('Comment', 'Could not add comment.');
       const created = result.data;
-      if (created) client.setQueryData<Post & { comments: Comment[] }>(postKeys.detail(user.id, post.id), previous => previous ? { ...previous, comments: previous.comments.some(comment => comment.id === created.id) ? previous.comments : [{ ...created, user: { id: user.id, name: user.name, image: user.image } }, ...previous.comments] } : previous);
+      if (created) client.setQueryData<InfiniteData<Page<Comment>, Cursor | null>>(postKeys.comments(user.id, post.id), previous => previous ? { ...previous, pages: previous.pages.map((page, index) => index === 0 ? { ...page, items: page.items.some(comment => comment.id === created.id) ? page.items : [{ ...created, user: { id: user.id, name: user.name, image: user.image } }, ...page.items] } : page) } : previous);
       inputRef.current?.clear();
       commentRef.current = '';
       void refresh();
@@ -74,7 +77,7 @@ const PostDetails = () => {
       <BackButton />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
         <PostCard
-          item={{ ...post, comments: [{ count: post?.comments?.length }] }}
+          item={post}
           currentUser={user}
           router={router}
           hasShadow={false}
@@ -107,7 +110,7 @@ const PostDetails = () => {
 
         <View style={{ marginVertical: 15, gap: 17 }}>
           {
-            post?.comments?.map(comment =>
+            comments.map(comment =>
               <CommentItem
                   key={comment?.id?.toString()}
                   item={comment}
@@ -119,12 +122,20 @@ const PostDetails = () => {
           }
 
           {
-            post?.comments?.length === 0 && (
+            !commentsQuery.isLoading && !commentsQuery.isError && comments.length === 0 && (
               <Text style={{ color: theme.colors.text, marginLeft: 5 }}>
                 Be the first one to make  a comment
               </Text>
             )
           }
+          {commentsQuery.isLoading && <Loading size="small" />}
+          {commentsQuery.isError && !commentsQuery.isFetchNextPageError && <Text accessibilityRole="button" onPress={() => { void commentsQuery.refetch(); }}>Could not load comments. Tap to retry.</Text>}
+          {commentsQuery.isFetchNextPageError && <Text>Could not load more comments.</Text>}
+          {commentsQuery.hasNextPage && (
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Load more comments" disabled={commentsQuery.isFetchingNextPage} onPress={() => { void commentsQuery.fetchNextPage(); }}>
+              <Text>{commentsQuery.isFetchingNextPage ? 'Loading comments...' : commentsQuery.isFetchNextPageError ? 'Retry loading comments' : 'Load more comments'}</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
