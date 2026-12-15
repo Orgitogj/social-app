@@ -1,7 +1,10 @@
 import React, { memo } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { HugeiconsIcon } from '@hugeicons/react-native';
-import { Cancel01Icon, MoreHorizontalIcon, PauseIcon, PlayIcon } from '@hugeicons/core-free-icons';
+import Cancel01Icon from '@hugeicons/core-free-icons/dist/esm/Cancel01Icon';
+import MoreHorizontalIcon from '@hugeicons/core-free-icons/dist/esm/MoreHorizontalIcon';
+import PauseIcon from '@hugeicons/core-free-icons/dist/esm/PauseIcon';
+import PlayIcon from '@hugeicons/core-free-icons/dist/esm/PlayIcon';
 import Avatar from '@/components/Avatar';
 import StoryProgressBar from '@/components/stories/StoryProgressBar';
 import { theme } from '@/constants/theme';
