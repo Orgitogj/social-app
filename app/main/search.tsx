@@ -8,7 +8,7 @@ import { theme } from '@/constants/theme'
 import { hp, wp } from '@/helpers/common'
 import Icon from '@/assets/icons'
 import { HugeiconsIcon } from '@hugeicons/react-native'
-import { Cancel01Icon } from '@hugeicons/core-free-icons'
+import Cancel01Icon from '@hugeicons/core-free-icons/dist/esm/Cancel01Icon';
 import Avatar from '@/components/Avatar'
 import { searchUsers } from '@/services/userService'
 import BackButton from '@/components/BackButton'
