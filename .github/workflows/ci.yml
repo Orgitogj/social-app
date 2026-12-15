@@ -19,6 +19,7 @@ jobs:
       - run: npm test -- --runInBand
       - run: npx expo-doctor
       - run: EXPO_NO_TELEMETRY=1 npx expo export --platform web --clear
+      - run: npm run check:web-bundle
 
   database:
     runs-on: ubuntu-latest
