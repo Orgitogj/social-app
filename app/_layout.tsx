@@ -21,6 +21,7 @@ function MainLayout() {
   const { authUser, setAuth, setUserData } = useAuth();
   const [ready, setReady] = useState(false);
   const requestId = useRef(0);
+  const identity = useRef<string | null | undefined>(undefined);
   const router = useRouter();
   const segments = useSegments();
   const client = useQueryClient();
@@ -47,23 +48,35 @@ function MainLayout() {
 
   useEffect(() => {
     let active = true;
+    let receivedAuthEvent = false;
     const update = async (session: User | null) => {
+      if (!active) return;
       const currentRequest = ++requestId.current;
-      if (session) {
-        setAuth(session);
-        const result = await getUserData(session.id);
-        if (active && currentRequest === requestId.current && result.success) setUserData(result.data);
-      } else {
-        setAuth(null);
+      const nextIdentity = session?.id ?? null;
+      if (identity.current !== nextIdentity) {
+        identity.current = nextIdentity;
+        setReady(false);
         setUserData(null);
         client.clear();
       }
+      setAuth(session);
+      if (session) {
+        try {
+          const result = await getUserData(session.id);
+          if (active && currentRequest === requestId.current && result.success) setUserData(result.data);
+        } catch {
+          if (!active || currentRequest !== requestId.current) return;
+        }
+      }
       if (active && currentRequest === requestId.current) setReady(true);
     };
-    void supabase.auth.getSession().then(({ data }) => update(data.session?.user ?? null));
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'INITIAL_SESSION' || event === 'PASSWORD_RECOVERY' || event === 'USER_UPDATED') void update(session?.user ?? null);
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'INITIAL_SESSION' || event === 'PASSWORD_RECOVERY' || event === 'USER_UPDATED') {
+        receivedAuthEvent = true;
+        void update(session?.user ?? null);
+      }
     });
+    void supabase.auth.getSession().then(({ data }) => { if (!receivedAuthEvent) void update(data.session?.user ?? null); }).catch(() => { if (!receivedAuthEvent) void update(null); });
     return () => { active = false; listener.subscription.unsubscribe(); };
   }, [client, setAuth, setUserData]);
 
