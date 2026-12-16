@@ -31,7 +31,7 @@ export default function Chat() {
   const newestMessageId = useRef<string | undefined>(undefined);
   const [selected, setSelected] = useState<Message | null>(null);
   const [replyTo, setReplyTo] = useState<MessageReplyPreview | null>(null);
-  const { data: conversation, isLoading: conversationLoading } = useQuery({
+  const { data: conversation, isLoading: conversationLoading, isError: conversationError, refetch: refetchConversation } = useQuery({
     queryKey: ['chat', 'conversation', conversationId],
     enabled: Boolean(conversationId),
     queryFn: async () => {
@@ -59,7 +59,7 @@ export default function Chat() {
   }, [chat.messages]);
 
   const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (event.nativeEvent.contentOffset.y < 60 && chat.hasNextPage && !chat.isFetchingNextPage) void chat.fetchNextPage();
+    if (event.nativeEvent.contentOffset.y < 60 && chat.hasNextPage && !chat.isFetching && !chat.isFetchNextPageError) void chat.fetchNextPage();
   }, [chat]);
 
   const closeActions = () => setSelected(null);
@@ -107,7 +107,7 @@ export default function Chat() {
   const status = useMemo(() => chat.presence.typing ? `${conversation?.other_user?.name ?? 'Someone'} is typing…` : chat.presence.online ? 'Online' : '', [chat.presence, conversation?.other_user?.name]);
 
   if (!conversationId || (!conversation && conversationLoading)) return <ScreenWrapper bg="white"><View style={styles.center}><Loading /></View></ScreenWrapper>;
-  if (!conversation || !user) return <ScreenWrapper bg="white"><View style={styles.center}><Text style={styles.unavailable}>This conversation is unavailable.</Text></View></ScreenWrapper>;
+  if (!conversation || !user) return <ScreenWrapper bg="white"><View style={styles.center}>{conversationError ? <Pressable accessibilityRole="button" onPress={() => { void refetchConversation(); }}><Text style={styles.unavailable}>Could not load conversation. Tap to retry.</Text></Pressable> : <Text style={styles.unavailable}>This conversation is unavailable.</Text>}</View></ScreenWrapper>;
 
   return <ScreenWrapper bg="white">
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}>
@@ -128,10 +128,10 @@ export default function Chat() {
         scrollEventThrottle={16}
         maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         contentContainerStyle={styles.messages}
-        ListHeaderComponent={chat.isFetchingNextPage ? <View style={styles.topLoading}><Loading size="small" /></View> : null}
-        ListEmptyComponent={chat.isLoading ? <View style={styles.center}><Loading /></View> : <Text style={styles.empty}>Start the conversation.</Text>}
+        ListHeaderComponent={chat.isFetchingNextPage ? <View style={styles.topLoading}><Loading size="small" /></View> : chat.isFetchNextPageError ? <Pressable accessibilityRole="button" onPress={() => { void chat.fetchNextPage(); }}><Text style={styles.retry}>Could not load older messages. Tap to retry.</Text></Pressable> : null}
+        ListEmptyComponent={chat.isLoading ? <View style={styles.center}><Loading /></View> : chat.isError && !chat.data ? <Pressable accessibilityRole="button" onPress={() => { void chat.refetch(); }}><Text style={styles.empty}>Could not load messages. Tap to retry.</Text></Pressable> : <Text style={styles.empty}>Start the conversation.</Text>}
       />
-      <MessageComposer userId={user.id} replyTo={replyTo} replyLabel={`Replying to ${replyTo?.userId === user.id ? 'yourself' : conversation.other_user?.name ?? 'message'}`} onCancelReply={() => setReplyTo(null)} onTyping={chat.setTyping} onSend={chat.send} />
+      {chat.data ? <MessageComposer userId={user.id} replyTo={replyTo} replyLabel={`Replying to ${replyTo?.userId === user.id ? 'yourself' : conversation.other_user?.name ?? 'message'}`} onCancelReply={() => setReplyTo(null)} onTyping={chat.setTyping} onSend={chat.send} /> : null}
     </KeyboardAvoidingView>
     <Modal transparent visible={Boolean(selected)} animationType="fade" onRequestClose={closeActions}>
       <Pressable style={styles.backdrop} onPress={closeActions}>
@@ -160,6 +160,7 @@ const styles = StyleSheet.create({
   dateText: { color: theme.colors.textLight, backgroundColor: '#f4f4f5', fontSize: 12, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
   empty: { alignSelf: 'center', marginTop: 30, color: theme.colors.textLight },
   topLoading: { height: 34, justifyContent: 'center' },
+  retry: { color: theme.colors.primaryDark, textAlign: 'center', paddingVertical: 10 },
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
   actionSheet: { backgroundColor: 'white', borderTopLeftRadius: theme.radius.xxl, borderTopRightRadius: theme.radius.xxl, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 28 },
   reactions: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: 12 },
