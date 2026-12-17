@@ -1,8 +1,8 @@
 import { View, Text, StyleSheet, FlatList, Pressable } from 'react-native'
-import React, { useEffect, useMemo } from 'react'
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import React, { useMemo } from 'react'
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router'
-import { fetchNotifications, markAllNotificationsRead } from '@/services/notificationsService';
+import { fetchNotifications } from '@/services/notificationsService';
 import { useAuth } from '@/contexts/AuthContexts';
 import { hp, wp } from '@/helpers/common';
 import { theme } from '@/constants/theme';
@@ -16,7 +16,6 @@ const Notifications = () => {
 
   const router = useRouter();
   const { user } = useAuth();
-  const client = useQueryClient();
   const notifications = useInfiniteQuery({
     queryKey: ['notifications', 'list', user?.id],
     enabled: Boolean(user?.id),
@@ -30,11 +29,6 @@ const Notifications = () => {
     getNextPageParam: page => page.nextCursor,
   });
   const items = useMemo(() => deduplicate(notifications.data?.pages.flatMap(page => page.items) ?? []), [notifications.data]);
-
-  useEffect(() => {
-    if (!user?.id) return;
-    void markAllNotificationsRead().then(() => client.invalidateQueries({ queryKey: ['notifications', 'unreadCount'] }));
-  }, [client, user?.id]);
 
   return (
     <ScreenWrapper>

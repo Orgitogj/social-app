@@ -9,23 +9,56 @@ const mockRemove = jest.fn();
 const mockFetch = jest.fn();
 const mockComments = jest.fn();
 const mockBack = jest.fn();
+let mockCommentId: string | undefined;
 const mockChannel = { on: jest.fn(), subscribe: jest.fn() };
-jest.mock('expo-router', () => ({ useRouter: () => ({ back: mockBack, push: jest.fn() }), useLocalSearchParams: () => ({ postId: 'post-id' }) }));
+jest.mock('expo-router', () => ({ useRouter: () => ({ back: mockBack, push: jest.fn() }), useLocalSearchParams: () => ({ postId: 'post-id', commentId: mockCommentId }) }));
 jest.mock('@/contexts/AuthContexts', () => ({ useAuth: () => ({ user: { id: 'user-id', name: 'User' } }) }));
 jest.mock('@/services/postService', () => ({ fetchPostDetails: (...args: unknown[]) => mockFetch(...args), fetchPostComments: (...args: unknown[]) => mockComments(...args), createComment: (...args: unknown[]) => mockCreate(...args), removeComment: (...args: unknown[]) => mockRemove(...args), removePost: jest.fn() }));
 jest.mock('@/services/userService', () => ({ getUserData: jest.fn() }));
 jest.mock('@/lib/supabase', () => ({ supabase: { channel: () => mockChannel, removeChannel: jest.fn() } }));
 jest.mock('@/components/PostCard', () => () => null);
-jest.mock('@/components/CommentItem', () => ({ item, onDelete }: { item: { id: string; text: string }; onDelete: (item: { id: string }) => void }) => require('react').createElement(require('react-native').Text, { onPress: () => onDelete(item) }, item.text));
+jest.mock('@/components/CommentItem', () => ({ item, onDelete, highlight }: { item: { id: string; text: string }; onDelete: (item: { id: string }) => void; highlight: boolean }) => require('react').createElement(require('react-native').Text, { onPress: () => onDelete(item), accessibilityState: { selected: highlight } }, item.text));
 jest.mock('@/components/BackButton', () => () => null);
 jest.mock('@/assets/icons', () => () => null);
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockCommentId = undefined;
   mockChannel.on.mockReturnValue(mockChannel);
   mockChannel.subscribe.mockReturnValue(mockChannel);
   mockFetch.mockResolvedValue({ success: true, data: { id: 'post-id', userId: 'author-id', body: 'Post', comments: [] } });
   mockComments.mockResolvedValue({ success: true, data: { items: [], nextCursor: null } });
+});
+
+test('finds and highlights a linked comment on an older page', async () => {
+  mockCommentId = 'second';
+  const cursor = { created_at: '2026-01-01', id: 'first' };
+  mockComments.mockImplementation(async (_postId, pageCursor) => pageCursor
+    ? { success: true, data: { items: [{ id: 'second', userId: 'user-id', text: 'Linked comment', created_at: '2025-01-01' }], nextCursor: null } }
+    : { success: true, data: { items: [{ id: 'first', userId: 'user-id', text: 'Recent comment', created_at: cursor.created_at }], nextCursor: cursor } });
+  renderDetails();
+  const target = await screen.findByText('Linked comment');
+  expect(target.props.accessibilityState.selected).toBe(true);
+  expect(mockComments).toHaveBeenCalledWith('post-id', cursor);
+});
+
+test('reports when the linked comment is no longer available', async () => {
+  mockCommentId = 'missing';
+  renderDetails();
+  expect(await screen.findByText('That comment is no longer available.')).toBeTruthy();
+});
+
+test('limits automatic searching and lets the user continue', async () => {
+  mockCommentId = 'missing';
+  mockComments.mockImplementation(async (_postId, cursor) => {
+    const page = cursor ? Number(cursor.id) + 1 : 0;
+    return { success: true, data: { items: [{ id: String(page), userId: 'user-id', text: `Comment ${page}`, created_at: '2026-01-01' }], nextCursor: { id: String(page), created_at: '2026-01-01' } } };
+  });
+  renderDetails();
+  expect(await screen.findByText('Continue searching comments', {}, { timeout: 5000 })).toBeTruthy();
+  expect(mockComments).toHaveBeenCalledTimes(11);
+  fireEvent.press(screen.getByLabelText('Load more comments'));
+  expect(await screen.findByText('Comment 11')).toBeTruthy();
 });
 
 function renderDetails() {

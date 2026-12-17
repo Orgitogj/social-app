@@ -1,6 +1,6 @@
 import { View, Text, StyleSheet, Pressable, FlatList } from 'react-native';
 import React from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import ScreenWrapper from '../../components/screenWrapper';
 import { useAuth } from '@/contexts/AuthContexts';
 import { theme } from '@/constants/theme';
@@ -8,7 +8,7 @@ import { hp, wp } from '@/helpers/common';
 import Icon from '@/assets/icons';
 import { useRouter } from 'expo-router';
 import Avatar from '@/components/Avatar';
-import { markAllNotificationsRead, unreadNotificationCount } from '@/services/notificationsService';
+import { unreadNotificationCount } from '@/services/notificationsService';
 import PostCard from '../../components/PostCard';
 import Loading from '@/components/Loading';
 import { useUnreadMessageCount } from '@/hooks/useChat';
@@ -18,7 +18,6 @@ import StoriesBar from '@/components/stories/StoriesBar';
 const Home = () => {
   const { user } = useAuth();
   const router = useRouter();
-  const client = useQueryClient();
   const feed = usePostFeed(user?.id);
   const posts = feed.posts;
   const unreadMessages = useUnreadMessageCount(user?.id);
@@ -33,7 +32,6 @@ const Home = () => {
   });
   const notificationCount = unreadNotifications.data ?? 0;
   const onNotificationsPress = () => {
-    void markAllNotificationsRead().then(() => client.invalidateQueries({ queryKey: ['notifications', 'unreadCount'] }));
     router.push('/main/notifications');
   };
 

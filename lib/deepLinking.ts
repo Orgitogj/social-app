@@ -6,7 +6,7 @@ import { uuidSchema } from '@/helpers/validation';
 const PENDING_DESTINATION_KEY = 'linkup.pendingDestination.v1';
 const destinationSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('profile'), userId: uuidSchema }),
-  z.object({ kind: z.literal('post'), postId: uuidSchema }),
+  z.object({ kind: z.literal('post'), postId: uuidSchema, commentId: uuidSchema.optional() }),
   z.object({ kind: z.literal('chat'), conversationId: uuidSchema }),
   z.object({ kind: z.literal('story'), storyId: uuidSchema }),
   z.object({ kind: z.literal('notifications') }),
@@ -15,6 +15,7 @@ const notificationPayloadSchema = z.object({
   type: z.enum(['message', 'like', 'comment', 'reply', 'mention', 'story_mention', 'follow', 'follow_request', 'follow_accepted']).optional(),
   conversationId: uuidSchema.optional(),
   postId: uuidSchema.optional(),
+  commentId: uuidSchema.nullable().optional(),
   userId: uuidSchema.optional(),
   storyId: uuidSchema.optional(),
 }).passthrough();
@@ -26,7 +27,7 @@ export function destinationFromNotification(data: unknown): AppDestination | nul
   if (!parsed.success) return null;
   const payload = parsed.data;
   if (payload.type === 'message' && payload.conversationId) return { kind: 'chat', conversationId: payload.conversationId };
-  if (['like', 'comment', 'reply', 'mention'].includes(payload.type ?? '') && payload.postId) return { kind: 'post', postId: payload.postId };
+  if (['like', 'comment', 'reply', 'mention'].includes(payload.type ?? '') && payload.postId) return { kind: 'post', postId: payload.postId, ...(payload.commentId ? { commentId: payload.commentId } : {}) };
   if (payload.type === 'story_mention' && payload.storyId) return { kind: 'story', storyId: payload.storyId };
   if (['follow', 'follow_request', 'follow_accepted'].includes(payload.type ?? '') && payload.userId) return { kind: 'profile', userId: payload.userId };
   return null;
@@ -39,6 +40,11 @@ export function destinationFromUrl(url: string): AppDestination | null {
   const path = withoutScheme.split(/[?#]/, 1)[0];
   const segments = path.split('/').filter(Boolean).map(segment => decodeURIComponent(segment));
   if (segments.length === 1 && segments[0] === 'notifications') return { kind: 'notifications' };
+  if (segments.length === 4 && segments[0] === 'post' && segments[2] === 'comment') {
+    const postId = uuidSchema.safeParse(segments[1]);
+    const commentId = uuidSchema.safeParse(segments[3]);
+    return postId.success && commentId.success ? { kind: 'post', postId: postId.data, commentId: commentId.data } : null;
+  }
   if (segments.length !== 2) return null;
   const [kind, id] = segments;
   const parsedId = uuidSchema.safeParse(id);
@@ -52,7 +58,7 @@ export function destinationFromUrl(url: string): AppDestination | null {
 
 export function destinationHref(destination: AppDestination): Href {
   if (destination.kind === 'profile') return { pathname: '/main/profile', params: { userId: destination.userId } } as Href;
-  if (destination.kind === 'post') return { pathname: '/main/postDetails', params: { postId: destination.postId } } as Href;
+  if (destination.kind === 'post') return { pathname: '/main/postDetails', params: { postId: destination.postId, ...(destination.commentId ? { commentId: destination.commentId } : {}) } } as Href;
   if (destination.kind === 'chat') return { pathname: '/main/chat', params: { conversationId: destination.conversationId } } as Href;
   if (destination.kind === 'story') return { pathname: '/main/storyViewer', params: { storyId: destination.storyId } } as Href;
   return '/main/notifications' as Href;
