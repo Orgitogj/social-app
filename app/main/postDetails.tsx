@@ -1,5 +1,5 @@
 import { ScrollView, StyleSheet, View, Text, TouchableOpacity, Alert, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { createComment, removeComment, removePost } from '@/services/postService';
@@ -26,8 +26,28 @@ const PostDetails = () => {
   const comments = commentsQuery.comments;
   const post = detail.data;
   const inputRef = useRef<TextInput>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  const listOffset = useRef<number | null>(null);
+  const targetOffset = useRef<number | null>(null);
+  const searchedPages = useRef(0);
   const commentRef = useRef('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    searchedPages.current = 0;
+    targetOffset.current = null;
+  }, [commentId, postId]);
+
+  useEffect(() => {
+    if (!commentId || !commentsQuery.isSuccess || comments.some(comment => comment.id === commentId) || !commentsQuery.hasNextPage || commentsQuery.isFetching || commentsQuery.isFetchNextPageError || searchedPages.current >= 10) return;
+    searchedPages.current += 1;
+    void commentsQuery.fetchNextPage();
+  }, [commentId, comments, commentsQuery.isSuccess, commentsQuery.hasNextPage, commentsQuery.isFetching, commentsQuery.isFetchNextPageError, commentsQuery.fetchNextPage]);
+
+  const scrollToComment = () => {
+    if (listOffset.current === null || targetOffset.current === null) return;
+    scrollRef.current?.scrollTo({ y: Math.max(0, listOffset.current + targetOffset.current - 20), animated: true });
+  };
 
   const refresh = () => client.invalidateQueries({ queryKey: postKeys.all });
   const onDeleteComment = async (comment: { id: string }) => {
@@ -75,7 +95,7 @@ const PostDetails = () => {
       keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
     >
       <BackButton />
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
+      <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
         <PostCard
           item={post}
           currentUser={user}
@@ -108,9 +128,10 @@ const PostDetails = () => {
           }
         </View>
 
-        <View style={{ marginVertical: 15, gap: 17 }}>
+        <View style={{ marginVertical: 15, gap: 17 }} onLayout={event => { listOffset.current = event.nativeEvent.layout.y; scrollToComment(); }}>
           {
             comments.map(comment =>
+              <View key={comment.id} onLayout={comment.id === commentId ? event => { targetOffset.current = event.nativeEvent.layout.y; scrollToComment(); } : undefined}>
               <CommentItem
                   key={comment?.id?.toString()}
                   item={comment}
@@ -118,6 +139,7 @@ const PostDetails = () => {
                   onDelete={onDeleteComment}
                   highlight={comment?.id === commentId}
                 />
+              </View>
             )
           }
 
@@ -131,9 +153,10 @@ const PostDetails = () => {
           {commentsQuery.isLoading && <Loading size="small" />}
           {commentsQuery.isError && !commentsQuery.isFetchNextPageError && <Text accessibilityRole="button" onPress={() => { void commentsQuery.refetch(); }}>Could not load comments. Tap to retry.</Text>}
           {commentsQuery.isFetchNextPageError && <Text>Could not load more comments.</Text>}
+          {commentId && commentsQuery.isSuccess && !commentsQuery.isFetching && !commentsQuery.hasNextPage && !comments.some(comment => comment.id === commentId) && <Text>That comment is no longer available.</Text>}
           {commentsQuery.hasNextPage && (
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Load more comments" disabled={commentsQuery.isFetchingNextPage} onPress={() => { void commentsQuery.fetchNextPage(); }}>
-              <Text>{commentsQuery.isFetchingNextPage ? 'Loading comments...' : commentsQuery.isFetchNextPageError ? 'Retry loading comments' : 'Load more comments'}</Text>
+              <Text>{commentsQuery.isFetchingNextPage ? 'Loading comments...' : commentsQuery.isFetchNextPageError ? 'Retry loading comments' : commentId && !comments.some(comment => comment.id === commentId) && searchedPages.current >= 10 ? 'Continue searching comments' : 'Load more comments'}</Text>
             </TouchableOpacity>
           )}
         </View>
