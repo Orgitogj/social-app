@@ -7,6 +7,7 @@ import moment from 'moment'
 import { destinationFromNotification, destinationHref } from '@/lib/deepLinking';
 import { markNotificationRead } from '@/services/notificationsService';
 import type { Notification as NotificationItem } from '@/types/domain';
+import { useQueryClient } from '@tanstack/react-query';
 
 type NotificationProps = {
   item: NotificationItem;
@@ -14,9 +15,15 @@ type NotificationProps = {
 };
 
 const Notification = ({ item, router }: NotificationProps) => {
+  const client = useQueryClient();
 
   const handleClick = () => {
-    void markNotificationRead(item.id);
+    if (!item.read_at) void markNotificationRead(item.id).then(result => {
+      if (!result.error) {
+        void client.invalidateQueries({ queryKey: ['notifications', 'unreadCount'] });
+        void client.invalidateQueries({ queryKey: ['notifications', 'list'] });
+      }
+    }).catch(() => undefined);
     const payload = { ...item.data, type: item.type };
     const destination = destinationFromNotification(payload);
     if (destination) router.push(destinationHref(destination));
@@ -25,7 +32,7 @@ const Notification = ({ item, router }: NotificationProps) => {
   const createdAt = moment(item?.created_at).format('MMM D');
 
   return (
-    <TouchableOpacity style={styles.container} onPress={handleClick}>
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${item.title}${item.read_at ? '' : ', unread'}`} style={[styles.container, !item.read_at && styles.unread]} onPress={handleClick}>
       <Avatar
         uri={item?.sender?.image}
         size={hp(5)} />
@@ -66,6 +73,10 @@ const styles = StyleSheet.create({
   nameTitle: {
     flex: 1,
     gap: 2,
+  },
+  unread: {
+    borderColor: theme.colors.primaryDark,
+    borderWidth: 1.5,
   },
   text: {
     fontSize: hp(1.6),
