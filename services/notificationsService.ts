@@ -1,10 +1,12 @@
 import { supabase } from '@/lib/supabase';
 import type { Notification, NotificationPreferences } from '@/types/domain';
 import type { ServiceResult } from '@/types/result';
+import { pageFrom, type Cursor, type Page } from '@/helpers/pagination';
 
-export async function fetchNotifications(_receiverId: string): Promise<ServiceResult<Notification[]>> {
-  const { data, error } = await supabase.rpc('get_notifications', { p_limit: 50 });
-  return error ? { success: false, error: { code: 'networkError', message: 'Could not fetch notifications', retryable: true } } : { success: true, data: (data ?? []) as Notification[] };
+export async function fetchNotifications(_receiverId: string, cursor?: Cursor | null): Promise<ServiceResult<Page<Notification>>> {
+  const limit = 50;
+  const { data, error } = await supabase.rpc('get_notifications', { p_limit: limit, p_before_time: cursor?.created_at, p_before_id: cursor?.id });
+  return error ? { success: false, error: { code: 'networkError', message: 'Could not fetch notifications', retryable: true } } : { success: true, data: pageFrom((data ?? []) as Notification[], limit) };
 }
 
 export async function unreadNotificationCount(): Promise<ServiceResult<number>> {
