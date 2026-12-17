@@ -1,9 +1,10 @@
 import { formatChatDate, formatMessageTime, isNewDate } from '@/helpers/chat';
-import { destinationFromNotification, destinationFromUrl } from '@/lib/deepLinking';
+import { destinationFromNotification, destinationFromUrl, destinationHref } from '@/lib/deepLinking';
 
 const userId = 'a49d3be3-82e9-4a96-ae64-a868d7ddc2a4';
 const postId = 'b49d3be3-82e9-4a96-ae64-a868d7ddc2a4';
 const conversationId = 'c49d3be3-82e9-4a96-ae64-a868d7ddc2a4';
+const commentId = 'd49d3be3-82e9-4a96-ae64-a868d7ddc2a4';
 
 describe('chat dates and safe deep links', () => {
   it('groups messages into useful date labels', () => {
@@ -28,5 +29,14 @@ describe('chat dates and safe deep links', () => {
     expect(destinationFromNotification({ type: 'follow', userId })).toEqual({ kind: 'profile', userId });
     expect(destinationFromNotification({ type: 'message', conversationId: 'bad' })).toBeNull();
     expect(destinationFromNotification({ type: 'message', postId })).toBeNull();
+  });
+
+  it('preserves a validated comment target from notifications and links', () => {
+    const destination = { kind: 'post' as const, postId, commentId };
+    expect(destinationFromNotification({ type: 'comment', postId, commentId })).toEqual(destination);
+    expect(destinationFromUrl(`supasocialapp://post/${postId}/comment/${commentId}`)).toEqual(destination);
+    expect(destinationHref(destination)).toEqual({ pathname: '/main/postDetails', params: { postId, commentId } });
+    expect(destinationFromUrl(`supasocialapp://post/${postId}/comment/invalid`)).toBeNull();
+    expect(destinationFromNotification({ type: 'mention', postId, commentId: null })).toEqual({ kind: 'post', postId });
   });
 });
